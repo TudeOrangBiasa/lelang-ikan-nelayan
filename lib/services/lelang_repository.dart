@@ -1,0 +1,716 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../models/models.dart';
+import '../utils/formatters.dart';
+import 'app_database.dart';
+import 'lelang_rules.dart';
+
+/// Repository sqflite. Semua nominal dan status dihitung oleh [LelangRules]
+/// atau disimpan apa adanya dari hasil layanan; widget tidak menghitung uang.
+class LelangRepository {
+  LelangRepository(this._appDb);
+
+  final AppDatabase _appDb;
+  Future<Database> get _db => _appDb.database;
+
+  Future<bool> foreignKeysEnabled() => _appDb.foreignKeysEnabled();
+
+  // ---------------------------------------------------------------------------
+  // Nelayan
+  // ---------------------------------------------------------------------------
+
+  Future<List<Nelayan>> listNelayan() async {
+    final db = await _db;
+    final rows = await db.query('nelayan', orderBy: 'id ASC');
+    return rows.map(Nelayan.fromMap).toList();
+  }
+
+  Future<Nelayan?> getNelayan(int id) async {
+    final db = await _db;
+    final rows = await db.query('nelayan', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return null;
+    return Nelayan.fromMap(rows.first);
+  }
+
+  Future<int> tambahNelayan({required String nama, String? telepon, String? alamat}) async {
+    final namaBersih = nama.trim();
+    final teleponBersih = _nullableTrim(telepon);
+    final alamatBersih = _nullableTrim(alamat);
+    if (namaBersih.isEmpty) throw const AppException('Nama nelayan wajib diisi.');
+    if (namaBersih.length > 60) throw const AppException('Nama nelayan maksimal 60 karakter.');
+    if ((teleponBersih ?? '').length > 24) throw const AppException('Nomor telepon maksimal 24 karakter.');
+    if ((alamatBersih ?? '').length > 120) throw const AppException('Alamat maksimal 120 karakter.');
+    try {
+      final db = await _db;
+      return await db.insert('nelayan', {
+        'nama': namaBersih,
+        'telepon': teleponBersih,
+        'alamat': alamatBersih,
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+    } on DatabaseException {
+      throw const AppException('Data nelayan gagal disimpan.');
+    }
+  }
+
+  Future<void> ubahNelayan(int id, {required String nama, String? telepon, String? alamat}) async {
+    final namaBersih = nama.trim();
+    final teleponBersih = _nullableTrim(telepon);
+    final alamatBersih = _nullableTrim(alamat);
+    if (namaBersih.isEmpty) throw const AppException('Nama nelayan wajib diisi.');
+    if (namaBersih.length > 60) throw const AppException('Nama nelayan maksimal 60 karakter.');
+    if ((teleponBersih ?? '').length > 24) throw const AppException('Nomor telepon maksimal 24 karakter.');
+    if ((alamatBersih ?? '').length > 120) throw const AppException('Alamat maksimal 120 karakter.');
+    try {
+      final db = await _db;
+      final count = await db.update(
+        'nelayan',
+        {'nama': namaBersih, 'telepon': teleponBersih, 'alamat': alamatBersih},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (count == 0) throw const AppException('Nelayan tidak ditemukan.');
+    } on DatabaseException {
+      throw const AppException('Perubahan data nelayan gagal disimpan.');
+    }
+  }
+
+  Future<void> hapusNelayan(int id) async {
+    final db = await _db;
+    final kapalCount = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM kapal WHERE nelayanId = ?', [id]),
+        ) ??
+        0;
+    final lotCount = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM lot WHERE nelayanId = ?', [id]),
+        ) ??
+        0;
+    if (kapalCount > 0 || lotCount > 0) {
+      final bagian = <String>[
+        if (kapalCount > 0) '$kapalCount kapal',
+        if (lotCount > 0) '$lotCount lot',
+      ];
+      throw AppException(
+        'Nelayan tidak dapat dihapus karena masih memiliki ${bagian.join(' dan ')}.',
+      );
+    }
+    try {
+      await db.delete('nelayan', where: 'id = ?', whereArgs: [id]);
+    } on DatabaseException {
+      throw const AppException('Nelayan tidak dapat dihapus karena masih berhubungan dengan data lain.');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Kapal
+  // ---------------------------------------------------------------------------
+
+  Future<List<Kapal>> listKapal() async {
+    final db = await _db;
+    final rows = await db.query('kapal', orderBy: 'id ASC');
+    return rows.map(Kapal.fromMap).toList();
+  }
+
+  Future<Kapal?> getKapal(int id) async {
+    final db = await _db;
+    final rows = await db.query('kapal', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return null;
+    return Kapal.fromMap(rows.first);
+  }
+
+  Future<int> tambahKapal({required int nelayanId, required String nama, String? nomorLambung}) async {
+    final namaBersih = nama.trim();
+    if (namaBersih.isEmpty) throw const AppException('Nama kapal wajib diisi.');
+    if (namaBersih.length > 80) throw const AppException('Nama kapal maksimal 80 karakter.');
+    final nomorBersih = _nullableTrim(nomorLambung);
+    if ((nomorBersih ?? '').length > 40) {
+      throw const AppException('Nomor lambung maksimal 40 karakter.');
+    }
+    final db = await _db;
+    final pemilik = await db.query('nelayan', where: 'id = ?', whereArgs: [nelayanId], limit: 1);
+    if (pemilik.isEmpty) throw const AppException('Nelayan pemilik kapal tidak ditemukan.');
+    try {
+      return await db.insert('kapal', {
+        'nelayanId': nelayanId,
+        'nama': namaBersih,
+        'nomorLambung': nomorBersih,
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+    } on DatabaseException {
+      throw const AppException('Data kapal gagal disimpan.');
+    }
+  }
+
+  Future<void> ubahKapal(int id, {required int nelayanId, required String nama, String? nomorLambung}) async {
+    final namaBersih = nama.trim();
+    if (namaBersih.isEmpty) throw const AppException('Nama kapal wajib diisi.');
+    if (namaBersih.length > 80) throw const AppException('Nama kapal maksimal 80 karakter.');
+    final nomorBersih = _nullableTrim(nomorLambung);
+    if ((nomorBersih ?? '').length > 40) {
+      throw const AppException('Nomor lambung maksimal 40 karakter.');
+    }
+    final db = await _db;
+    final existingRows = await db.query('kapal', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existingRows.isEmpty) throw const AppException('Kapal tidak ditemukan.');
+    final existing = Kapal.fromMap(existingRows.first);
+    if (existing.nelayanId != nelayanId) {
+      final lotCount = Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COUNT(*) FROM lot WHERE kapalId = ?', [id]),
+          ) ??
+          0;
+      if (lotCount > 0) {
+        throw AppException(
+          'Pemilik kapal tidak dapat diubah karena kapal sudah dipakai $lotCount lot.',
+        );
+      }
+      final pemilikBaru =
+          await db.query('nelayan', where: 'id = ?', whereArgs: [nelayanId], limit: 1);
+      if (pemilikBaru.isEmpty) throw const AppException('Nelayan pemilik kapal tidak ditemukan.');
+    }
+    try {
+      await db.update(
+        'kapal',
+        {'nelayanId': nelayanId, 'nama': namaBersih, 'nomorLambung': nomorBersih},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    } on DatabaseException {
+      throw const AppException('Perubahan data kapal gagal disimpan.');
+    }
+  }
+
+  Future<void> hapusKapal(int id) async {
+    final db = await _db;
+    final lotCount = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM lot WHERE kapalId = ?', [id]),
+        ) ??
+        0;
+    if (lotCount > 0) {
+      throw AppException('Kapal tidak dapat dihapus karena sudah dipakai $lotCount lot.');
+    }
+    try {
+      await db.delete('kapal', where: 'id = ?', whereArgs: [id]);
+    } on DatabaseException {
+      throw const AppException('Kapal tidak dapat dihapus karena masih berhubungan dengan data lain.');
+    }
+  }
+
+  Future<int> jumlahLotKapal(int kapalId) async {
+    final db = await _db;
+    return Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM lot WHERE kapalId = ?', [kapalId]),
+        ) ??
+        0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Jenis ikan
+  // ---------------------------------------------------------------------------
+
+  Future<List<JenisIkan>> listJenisIkan() async {
+    final db = await _db;
+    final rows = await db.query('jenis_ikan', orderBy: 'id ASC');
+    return rows.map(JenisIkan.fromMap).toList();
+  }
+
+  Future<JenisIkan?> getJenisIkan(int id) async {
+    final db = await _db;
+    final rows = await db.query('jenis_ikan', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return null;
+    return JenisIkan.fromMap(rows.first);
+  }
+
+  Future<void> _pastikanNamaJenisUnik(DatabaseExecutor db, String nama, {int? kecualiId}) async {
+    final rows = await db.rawQuery(
+      'SELECT id FROM jenis_ikan WHERE nama = ? COLLATE NOCASE AND id != ? LIMIT 1',
+      [nama, kecualiId ?? -1],
+    );
+    if (rows.isNotEmpty) throw const AppException('Nama jenis ikan sudah terdaftar.');
+  }
+
+  Future<int> tambahJenisIkan({required String nama, required int hargaAwalPerKg}) async {
+    final namaBersih = nama.trim();
+    if (namaBersih.isEmpty) throw const AppException('Nama jenis ikan wajib diisi.');
+    if (namaBersih.length > 40) throw const AppException('Nama jenis ikan maksimal 40 karakter.');
+    if (hargaAwalPerKg <= 0) throw const AppException('Harga awal wajib lebih besar dari 0.');
+    final db = await _db;
+    await _pastikanNamaJenisUnik(db, namaBersih);
+    try {
+      return await db.insert('jenis_ikan', {
+        'nama': namaBersih,
+        'hargaAwalPerKg': hargaAwalPerKg,
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+    } on DatabaseException {
+      throw const AppException('Nama jenis ikan sudah terdaftar.');
+    }
+  }
+
+  Future<void> ubahJenisIkan(int id, {required String nama, required int hargaAwalPerKg}) async {
+    final namaBersih = nama.trim();
+    if (namaBersih.isEmpty) throw const AppException('Nama jenis ikan wajib diisi.');
+    if (namaBersih.length > 40) throw const AppException('Nama jenis ikan maksimal 40 karakter.');
+    if (hargaAwalPerKg <= 0) throw const AppException('Harga awal wajib lebih besar dari 0.');
+    final db = await _db;
+    await _pastikanNamaJenisUnik(db, namaBersih, kecualiId: id);
+    try {
+      final count = await db.update(
+        'jenis_ikan',
+        {'nama': namaBersih, 'hargaAwalPerKg': hargaAwalPerKg},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (count == 0) throw const AppException('Jenis ikan tidak ditemukan.');
+    } on DatabaseException {
+      throw const AppException('Nama jenis ikan sudah terdaftar.');
+    }
+  }
+
+  Future<void> hapusJenisIkan(int id) async {
+    final db = await _db;
+    final lotCount = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM lot WHERE jenisIkanId = ?', [id]),
+        ) ??
+        0;
+    if (lotCount > 0) {
+      throw AppException('Jenis ikan tidak dapat dihapus karena sudah dipakai $lotCount lot.');
+    }
+    try {
+      await db.delete('jenis_ikan', where: 'id = ?', whereArgs: [id]);
+    } on DatabaseException {
+      throw const AppException('Jenis ikan tidak dapat dihapus karena masih berhubungan dengan data lain.');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lot
+  // ---------------------------------------------------------------------------
+
+  Future<List<LotView>> listLotViews() async {
+    final db = await _db;
+    final lotRows = await db.query('lot', orderBy: 'createdAt DESC, id DESC');
+    final nelayanRows = await db.query('nelayan');
+    final kapalRows = await db.query('kapal');
+    final jenisRows = await db.query('jenis_ikan');
+    final bidRows = await db.query('penawaran');
+
+    final nelayanById = {
+      for (final row in nelayanRows) row['id'] as int: Nelayan.fromMap(row),
+    };
+    final kapalById = {
+      for (final row in kapalRows) row['id'] as int: Kapal.fromMap(row),
+    };
+    final jenisById = {
+      for (final row in jenisRows) row['id'] as int: JenisIkan.fromMap(row),
+    };
+    final bidByLot = <int, List<Penawaran>>{};
+    for (final row in bidRows) {
+      final bid = Penawaran.fromMap(row);
+      bidByLot.putIfAbsent(bid.lotId, () => []).add(bid);
+    }
+
+    final result = <LotView>[];
+    for (final row in lotRows) {
+      final lot = Lot.fromMap(row);
+      final nelayan = nelayanById[lot.nelayanId];
+      final jenis = jenisById[lot.jenisIkanId];
+      if (nelayan == null || jenis == null) continue;
+      final bids = bidByLot[lot.id] ?? const <Penawaran>[];
+      var tertinggi = 0;
+      DateTime? terbaru;
+      for (final bid in bids) {
+        if (bid.hargaPerKg > tertinggi) tertinggi = bid.hargaPerKg;
+        if (terbaru == null || bid.createdAt.isAfter(terbaru)) terbaru = bid.createdAt;
+      }
+      result.add(LotView(
+        lot: lot,
+        nelayan: nelayan,
+        kapal: lot.kapalId == null ? null : kapalById[lot.kapalId],
+        jenis: jenis,
+        penawaranCount: bids.length,
+        highestBid: bids.isEmpty ? null : tertinggi,
+        latestBidAt: terbaru,
+      ));
+    }
+    // Urut aktivitas terbaru: penawaran terakhir, waktu tutup, atau waktu catat.
+    DateTime aktivitas(LotView v) => v.latestBidAt ?? v.lot.closedAt ?? v.lot.createdAt;
+    result.sort((a, b) {
+      final cmp = aktivitas(b).compareTo(aktivitas(a));
+      if (cmp != 0) return cmp;
+      return (b.lot.id ?? 0).compareTo(a.lot.id ?? 0);
+    });
+    return result;
+  }
+
+  Future<Lot?> getLot(int id) async {
+    final db = await _db;
+    final rows = await db.query('lot', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return null;
+    return Lot.fromMap(rows.first);
+  }
+
+  Future<List<Penawaran>> listPenawaran() async {
+    final db = await _db;
+    final rows = await db.query('penawaran', orderBy: 'createdAt DESC, id DESC');
+    return rows.map(Penawaran.fromMap).toList();
+  }
+
+  Future<List<HasilLelang>> listHasilLelang() async {
+    final db = await _db;
+    final rows = await db.query('hasil_lelang', orderBy: 'id ASC');
+    return rows.map(HasilLelang.fromMap).toList();
+  }
+
+  Future<HasilLelang?> getHasilLelangByLot(int lotId) async {
+    final db = await _db;
+    final rows = await db.query('hasil_lelang', where: 'lotId = ?', whereArgs: [lotId], limit: 1);
+    if (rows.isEmpty) return null;
+    return HasilLelang.fromMap(rows.first);
+  }
+
+  Future<void> _validasiLotForm(DatabaseExecutor db, LotFormData data) async {
+    if (data.beratKg <= 0 || data.beratKg.isNaN || data.beratKg.isInfinite) {
+      throw const AppException('Berat wajib lebih besar dari 0.');
+    }
+    final catatan = data.catatan?.trim();
+    if (catatan != null && catatan.length > 120) {
+      throw const AppException('Catatan maksimal 120 karakter.');
+    }
+    final nelayan = await db.query('nelayan', where: 'id = ?', whereArgs: [data.nelayanId], limit: 1);
+    if (nelayan.isEmpty) throw const AppException('Nelayan wajib dipilih.');
+    final jenis = await db.query('jenis_ikan', where: 'id = ?', whereArgs: [data.jenisIkanId], limit: 1);
+    if (jenis.isEmpty) throw const AppException('Jenis ikan wajib dipilih.');
+    if (data.kapalId != null) {
+      final kapal = await db.query('kapal', where: 'id = ?', whereArgs: [data.kapalId], limit: 1);
+      if (kapal.isEmpty) throw const AppException('Kapal yang dipilih tidak ditemukan.');
+      if ((kapal.first['nelayanId'] as int) != data.nelayanId) {
+        throw const AppException('Kapal yang dipilih bukan milik nelayan tersebut.');
+      }
+    }
+  }
+
+  Future<int> tambahLot(LotFormData data) async {
+    final db = await _db;
+    await _validasiLotForm(db, data);
+    final jenisRows =
+        await db.query('jenis_ikan', where: 'id = ?', whereArgs: [data.jenisIkanId], limit: 1);
+    final jenis = JenisIkan.fromMap(jenisRows.first);
+    final catatan = _nullableTrim(data.catatan);
+    try {
+      return await db.insert('lot', {
+        'nelayanId': data.nelayanId,
+        'kapalId': data.kapalId,
+        'jenisIkanId': data.jenisIkanId,
+        'beratKg': data.beratKg,
+        'tanggalTangkap': data.tanggalTangkap.toIso8601String(),
+        'catatan': catatan,
+        'hargaAwalPerKgSnapshot': jenis.hargaAwalPerKg,
+        'status': LotStatus.siapLelang.dbValue,
+        'createdAt': DateTime.now().toIso8601String(),
+        'closedAt': null,
+      });
+    } on DatabaseException {
+      throw const AppException('Lot gagal disimpan karena data relasi tidak valid.');
+    }
+  }
+
+  Future<void> ubahLot(int id, LotFormData data) async {
+    final db = await _db;
+    final existing = await getLot(id);
+    if (existing == null) throw const AppException('Lot tidak ditemukan.');
+    if (existing.status != LotStatus.siapLelang) {
+      throw const AppException('Lot hanya dapat diubah saat berstatus Siap Lelang.');
+    }
+    await _validasiLotForm(db, data);
+    var snapshot = existing.hargaAwalPerKgSnapshot;
+    if (data.jenisIkanId != existing.jenisIkanId) {
+      final jenisRows =
+          await db.query('jenis_ikan', where: 'id = ?', whereArgs: [data.jenisIkanId], limit: 1);
+      snapshot = JenisIkan.fromMap(jenisRows.first).hargaAwalPerKg;
+    }
+    try {
+      await db.update(
+        'lot',
+        {
+          'nelayanId': data.nelayanId,
+          'kapalId': data.kapalId,
+          'jenisIkanId': data.jenisIkanId,
+          'beratKg': data.beratKg,
+          'tanggalTangkap': data.tanggalTangkap.toIso8601String(),
+          'catatan': _nullableTrim(data.catatan),
+          'hargaAwalPerKgSnapshot': snapshot,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    } on DatabaseException {
+      throw const AppException('Perubahan lot gagal disimpan karena data relasi tidak valid.');
+    }
+  }
+
+  Future<void> bukaLelang(int lotId) async {
+    final db = await _db;
+    final lot = await getLot(lotId);
+    if (lot == null) throw const AppException('Lot tidak ditemukan.');
+    if (lot.status != LotStatus.siapLelang) {
+      throw const AppException('Hanya lot berstatus Siap Lelang yang dapat dibuka.');
+    }
+    await db.update(
+      'lot',
+      {'status': LotStatus.lelangBerlangsung.dbValue},
+      where: 'id = ? AND status = ?',
+      whereArgs: [lotId, LotStatus.siapLelang.dbValue],
+    );
+  }
+
+  Future<int> tambahPenawaran({
+    required int lotId,
+    required String namaPembeli,
+    required int? hargaPerKg,
+  }) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final lotRows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
+      if (lotRows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      final lot = Lot.fromMap(lotRows.first);
+      final bidRows = await txn.query('penawaran', where: 'lotId = ?', whereArgs: [lotId]);
+      final bids = bidRows.map(Penawaran.fromMap).toList();
+      int? tertinggi;
+      for (final bid in bids) {
+        if (tertinggi == null || bid.hargaPerKg > tertinggi) tertinggi = bid.hargaPerKg;
+      }
+      final pesan = LelangRules.validasiPenawaran(
+        status: lot.status,
+        namaPembeli: namaPembeli,
+        hargaPerKg: hargaPerKg,
+        hargaAwalPerKg: lot.hargaAwalPerKgSnapshot,
+        hargaTertinggi: tertinggi,
+      );
+      if (pesan != null) throw AppException(pesan);
+      return txn.insert('penawaran', {
+        'lotId': lotId,
+        'namaPembeli': namaPembeli.trim(),
+        'hargaPerKg': hargaPerKg,
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+    }, exclusive: true);
+  }
+
+  /// Menutup lelang dalam satu transaksi atomik: insert HasilLelang dan update
+  /// status Lot. Tanpa penawaran, lot menjadi Tidak Terjual dan hasil null.
+  Future<HasilLelang?> tutupLelang(int lotId) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final lotRows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
+      if (lotRows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      final lot = Lot.fromMap(lotRows.first);
+      if (lot.status != LotStatus.lelangBerlangsung) {
+        throw const AppException('Hanya lelang yang sedang berlangsung dapat ditutup.');
+      }
+      final bidRows = await txn.query('penawaran', where: 'lotId = ?', whereArgs: [lotId]);
+      final bids = bidRows.map(Penawaran.fromMap).toList();
+      final now = DateTime.now();
+      final winner = LelangRules.pemenangDari(bids);
+      final statusBaru = LelangRules.statusPenutupan(bids);
+
+      if (statusBaru == LotStatus.tidakTerjual || winner == null) {
+        await txn.update(
+          'lot',
+          {'status': LotStatus.tidakTerjual.dbValue, 'closedAt': now.toIso8601String()},
+          where: 'id = ?',
+          whereArgs: [lotId],
+        );
+        return null;
+      }
+
+      final hitung = LelangRules.hitungHasil(
+        hargaMenangPerKg: winner.hargaPerKg,
+        beratKg: lot.beratKg,
+      );
+      final hasilId = await txn.insert('hasil_lelang', {
+        'lotId': lotId,
+        'penawaranMenangId': winner.id,
+        'namaPemenang': winner.namaPembeli,
+        'hargaMenangPerKg': winner.hargaPerKg,
+        'beratKgSnapshot': lot.beratKg,
+        'nilaiLelang': hitung.nilaiLelang,
+        'retribusiNelayan': hitung.retribusiNelayan,
+        'retribusiPembeli': hitung.retribusiPembeli,
+        'diterimaNelayan': hitung.diterimaNelayan,
+        'dibayarPembeli': hitung.dibayarPembeli,
+        'metodePembayaran': null,
+        'nomorReferensi': null,
+        'tanggalBayar': null,
+        'closedAt': now.toIso8601String(),
+        'paidAt': null,
+      });
+      await txn.update(
+        'lot',
+        {'status': LotStatus.menungguBayar.dbValue, 'closedAt': now.toIso8601String()},
+        where: 'id = ?',
+        whereArgs: [lotId],
+      );
+      return HasilLelang(
+        id: hasilId,
+        lotId: lotId,
+        penawaranMenangId: winner.id!,
+        namaPemenang: winner.namaPembeli,
+        hargaMenangPerKg: winner.hargaPerKg,
+        beratKgSnapshot: lot.beratKg,
+        nilaiLelang: hitung.nilaiLelang,
+        retribusiNelayan: hitung.retribusiNelayan,
+        retribusiPembeli: hitung.retribusiPembeli,
+        diterimaNelayan: hitung.diterimaNelayan,
+        dibayarPembeli: hitung.dibayarPembeli,
+        closedAt: now,
+      );
+    }, exclusive: true);
+  }
+
+  /// Mencatat pelunasan penuh. Tidak dapat diubah sesudah tersimpan.
+  Future<HasilLelang> catatPembayaran({
+    required int lotId,
+    required MetodePembayaran? metode,
+    String? nomorReferensi,
+    required DateTime? tanggalBayar,
+  }) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final lotRows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
+      if (lotRows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      final lot = Lot.fromMap(lotRows.first);
+      if (lot.status != LotStatus.menungguBayar) {
+        throw const AppException('Pembayaran hanya dapat dicatat untuk lot berstatus Menunggu Bayar.');
+      }
+      final hasilRows =
+          await txn.query('hasil_lelang', where: 'lotId = ?', whereArgs: [lotId], limit: 1);
+      if (hasilRows.isEmpty) {
+        throw const AppException('Hasil lelang untuk lot ini tidak ditemukan.');
+      }
+      final refBersih = _nullableTrim(nomorReferensi);
+      final now = DateTime.now();
+      final pesan = LelangRules.validasiPembayaran(
+        metode: metode,
+        nomorReferensi: refBersih,
+        tanggalBayar: tanggalBayar,
+        now: now,
+      );
+      if (pesan != null) throw AppException(pesan);
+      await txn.update(
+        'hasil_lelang',
+        {
+          'metodePembayaran': metode!.dbValue,
+          'nomorReferensi': refBersih,
+          'tanggalBayar': tanggalBayar!.toIso8601String(),
+          'paidAt': now.toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [hasilRows.first['id']],
+      );
+      await txn.update(
+        'lot',
+        {'status': LotStatus.lunas.dbValue},
+        where: 'id = ?',
+        whereArgs: [lotId],
+      );
+      final updated = await txn.query('hasil_lelang', where: 'lotId = ?', whereArgs: [lotId], limit: 1);
+      return HasilLelang.fromMap(updated.first);
+    }, exclusive: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Laporan: hanya lot Lunas yang masuk total utama, Menunggu Bayar terpisah.
+  // Agregasi JOIN ke lot dan GROUP BY nelayan sesuai PRD.
+  // ---------------------------------------------------------------------------
+
+  Future<LaporanData> laporan(PeriodeLaporan periode, {DateTime? now}) async {
+    final db = await _db;
+    final acuan = now ?? DateTime.now();
+    final hariIni = dateOnly(acuan);
+    late final String mulai;
+    late final String selesai;
+    switch (periode) {
+      case PeriodeLaporan.semua:
+        mulai = '0000-01-01';
+        selesai = '9999-12-31';
+      case PeriodeLaporan.bulanIni:
+        mulai = _tanggalSql(DateTime(acuan.year, acuan.month, 1));
+        selesai = _tanggalSql(DateTime(acuan.year, acuan.month + 1, 0));
+      case PeriodeLaporan.tigaPuluhHari:
+        mulai = _tanggalSql(hariIni.subtract(const Duration(days: 29)));
+        selesai = _tanggalSql(hariIni);
+    }
+    final rows = await db.rawQuery('''
+      SELECT
+        n.id AS n_id,
+        n.nama AS n_nama,
+        n.telepon AS n_telepon,
+        n.alamat AS n_alamat,
+        n.createdAt AS n_createdAt,
+        COALESCE(SUM(CASE WHEN l.status = 'lunas' THEN h.diterimaNelayan ELSE 0 END), 0) AS diterimaBersih,
+        COALESCE(SUM(CASE WHEN l.status = 'lunas' THEN h.nilaiLelang ELSE 0 END), 0) AS nilaiLelang,
+        COALESCE(SUM(CASE WHEN l.status = 'lunas' THEN h.retribusiNelayan ELSE 0 END), 0) AS retribusiNelayan,
+        COALESCE(SUM(CASE WHEN l.status = 'lunas' THEN 1 ELSE 0 END), 0) AS lotLunas,
+        COALESCE(SUM(CASE WHEN l.status = 'menunggu_bayar' THEN 1 ELSE 0 END), 0) AS lotMenunggu,
+        COALESCE(SUM(CASE WHEN l.status = 'menunggu_bayar' THEN h.diterimaNelayan ELSE 0 END), 0) AS belumDibayar,
+        MIN(CASE WHEN l.status = 'menunggu_bayar' THEN l.id END) AS menungguLotId
+      FROM hasil_lelang h
+      JOIN lot l ON l.id = h.lotId
+      JOIN nelayan n ON n.id = l.nelayanId
+      WHERE (
+        l.status = 'lunas'
+        AND substr(COALESCE(h.tanggalBayar, h.closedAt), 1, 10) BETWEEN ? AND ?
+      ) OR (
+        l.status = 'menunggu_bayar'
+        AND substr(h.closedAt, 1, 10) BETWEEN ? AND ?
+      )
+      GROUP BY n.id, n.nama, n.telepon, n.alamat, n.createdAt
+      HAVING lotLunas > 0 OR lotMenunggu > 0
+      ORDER BY diterimaBersih DESC, n.nama COLLATE NOCASE ASC
+    ''', [mulai, selesai, mulai, selesai]);
+
+    final baris = <BarisLaporan>[];
+    var totalDiterima = 0;
+    var totalLunas = 0;
+    var totalMenunggu = 0;
+    for (final row in rows) {
+      final nelayan = Nelayan(
+        id: row['n_id'] as int,
+        nama: row['n_nama'] as String,
+        telepon: row['n_telepon'] as String?,
+        alamat: row['n_alamat'] as String?,
+        createdAt: DateTime.parse(row['n_createdAt'] as String),
+      );
+      final b = BarisLaporan(
+        nelayan: nelayan,
+        diterimaBersih: (row['diterimaBersih'] as num).toInt(),
+        nilaiLelang: (row['nilaiLelang'] as num).toInt(),
+        retribusiNelayan: (row['retribusiNelayan'] as num).toInt(),
+        lotLunas: (row['lotLunas'] as num).toInt(),
+        lotMenunggu: (row['lotMenunggu'] as num).toInt(),
+        belumDibayar: (row['belumDibayar'] as num).toInt(),
+        menungguLotId: (row['menungguLotId'] as num?)?.toInt(),
+      );
+      totalDiterima += b.diterimaBersih;
+      totalLunas += b.lotLunas;
+      totalMenunggu += b.lotMenunggu;
+      baris.add(b);
+    }
+    return LaporanData(
+      periode: periode,
+      baris: baris,
+      totalDiterimaBersih: totalDiterima,
+      totalLotLunas: totalLunas,
+      totalLotMenunggu: totalMenunggu,
+    );
+  }
+
+  String? _nullableTrim(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed;
+  }
+
+  String _tanggalSql(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
