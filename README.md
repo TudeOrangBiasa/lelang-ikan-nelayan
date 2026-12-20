@@ -1,5 +1,10 @@
 # Lelang Ikan Nelayan
 
+<p align="center">
+  <img src="docs/logo/lockup-light.png#gh-light-mode-only" alt="Lelang Ikan Nelayan" width="520">
+  <img src="docs/logo/lockup-dark.png#gh-dark-mode-only" alt="Lelang Ikan Nelayan" width="520">
+</p>
+
 Aplikasi Android untuk petugas Tempat Pelelangan Ikan (TPI). Petugas memakai aplikasi ini untuk mencatat nelayan, kapal, jenis ikan, lot hasil tangkapan, penawaran, pembayaran lunas, dan laporan penerimaan bersih per nelayan dari satu perangkat. Semua data tersimpan lokal, sehingga petugas dapat menjalankan alur lelang tanpa akun dan tanpa koneksi jaringan.
 
 ## Fitur
@@ -64,9 +69,24 @@ Instalasi baru mengisi data contoh secara otomatis, yaitu empat nelayan, empat k
 
 ## Screenshot
 
-![Laporan Penerimaan](docs/screenshots/report.png)
+Screenshot diambil dari aplikasi yang berjalan pada perangkat Android.
 
-Gambar berasal dari data uji di perangkat, sehingga angkanya dapat berbeda dari data contoh awal.
+<table>
+  <tr>
+    <td align="center"><img src="docs/store/screenshot-01.png" width="200" alt="Daftar lot dengan ringkasan lot hari ini"><br>Dari lot sampai lunas, satu aplikasi</td>
+    <td align="center"><img src="docs/store/screenshot-02.png" width="200" alt="Data master nelayan, kapal, dan jenis ikan"><br>Hitung retribusi, tak pakai kalkulator</td>
+    <td align="center"><img src="docs/store/screenshot-03.png" width="200" alt="Formulir catat lot baru"><br>Lot baru, siap dilelang</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/store/screenshot-04.png" width="200" alt="Detail lot dan riwayat penawaran"><br>Harga tertinggi, menentukan pemenang</td>
+    <td align="center"><img src="docs/store/screenshot-05.png" width="200" alt="Hasil lelang dan pembayaran lunas"><br>Lunas tercatat, tunai atau transfer</td>
+    <td align="center"><img src="docs/store/screenshot-06.png" width="200" alt="Laporan penerimaan bersih per nelayan"><br>Diterima bersih, jelas per nelayan</td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/store/feature-graphic.png" width="720" alt="Feature graphic Lelang Ikan Nelayan">
+</p>
 
 ## Kontribusi
 
