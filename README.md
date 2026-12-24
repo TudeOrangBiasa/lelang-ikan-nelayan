@@ -63,9 +63,15 @@ lib/
 - Pembayaran selalu lunas penuh dan tidak dapat diubah setelah dicatat. Metode pembayaran yang tersedia adalah **Tunai** dan **Transfer**.
 - Total laporan hanya menjumlah lot **Lunas**. Lot **Menunggu Bayar** tampil sebagai informasi terpisah dan tidak masuk total diterima bersih.
 
-## Data contoh
+## Data contoh dan Mode Demo
 
-Instalasi baru mengisi data contoh secara otomatis, yaitu empat nelayan, empat kapal, empat jenis ikan, dan tujuh lot dengan berbagai status. Contoh hitungan memakai lot Tongkol 100 kg berstatus **Menunggu Bayar**. Harga awalnya Rp20.000 per kg, tiga penawarannya Rp20.000, Rp21.000, dan Rp22.000 per kg, dan harga menangnya Rp22.000 per kg. Nilai lelangnya Rp2.200.000, retribusi nelayan Rp55.000, diterima nelayan Rp2.145.000, retribusi pembeli Rp55.000, dan total bayar pembeli Rp2.255.000. Semua angka tersebut adalah data contoh, bukan harga pasar. Menghapus data aplikasi atau memasang ulang dari awal akan memuat data contoh kembali.
+Instalasi baru mengisi data contoh secara otomatis dengan **Mode Demo** menyala, yaitu empat nelayan, empat kapal, empat jenis ikan, dan tujuh lot dengan berbagai status. Tanggal data contoh dihitung relatif terhadap hari seed dimuat, bukan tanggal tetap: sebagian lot dibuat hari ini dengan status Lelang Berlangsung, Siap Lelang, dan Lunas, satu lot Menunggu Bayar kemarin, satu lot Tidak Terjual kemarin, serta lot Lunas yang tanggal bayarnya beberapa hari lalu dan dua belas hari lalu. Dengan begitu ring lot hari ini, laporan Semua Periode, dan laporan Bulan Ini terisi sejak hari pertama.
+
+Contoh hitungan memakai lot Tongkol 100 kg berstatus **Menunggu Bayar**. Harga awalnya Rp20.000 per kg, tiga penawarannya Rp20.000, Rp21.000, dan Rp22.000 per kg, dan harga menangnya Rp22.000 per kg. Nilai lelangnya Rp2.200.000, retribusi nelayan Rp55.000, diterima nelayan Rp2.145.000, retribusi pembeli Rp55.000, dan total bayar pembeli Rp2.255.000. Semua angka tersebut adalah data contoh, bukan harga pasar.
+
+Sakelar **Mode Demo** ada di seksi Mode Demo pada tab **Data**. Saat menyala, aplikasi memuat data contoh relatif terhadap hari ini hanya bila data demo belum ada dan tidak menggandakan data bila dinyalakan berulang. Saat dimatikan melalui dialog konfirmasi, aplikasi menghapus lot demo beserta penawaran dan hasilnya, lalu menghapus master demo yang tidak lagi dipakai. Data buatan pengguna tetap disimpan; master contoh yang masih dirujuk data pengguna dipertahankan sebagai data pengguna. Bila tidak ada lot tersisa, daftar lot menampilkan pesan belum ada lot dan arahan mengetuk tombol Catat Lot. Menyalakan kembali Mode Demo memuat ulang data contoh relatif hari itu satu kali.
+
+Pada pembaruan dari versi 1.0.0, data seed lama ditandai sebagai demo berdasarkan timestamp `createdAt` bawaan seed lama dan seluruh timestamp data demo lama digeser dengan delta hari yang sama dari jangkar 19 Desember 2026 ke hari pembaruan. Jarak antar tanggal, tanggal bayar, dan nominal tidak berubah, dan ring lot hari ini langsung terisi. Data buatan pengguna tidak ditandai demo dan tidak digeser. Menghapus data aplikasi atau memasang ulang dari awal akan memuat data contoh kembali dengan Mode Demo menyala.
 
 ## Screenshot
 

@@ -67,6 +67,20 @@ LotView sampleLot({
   );
 }
 
+class _FakeDemoModeNotifier extends DemoModeNotifier {
+  _FakeDemoModeNotifier({this.initial = true});
+
+  final bool initial;
+
+  @override
+  Future<bool> build() async => initial;
+
+  @override
+  Future<void> setEnabled(bool enabled) async {
+    state = AsyncData(enabled);
+  }
+}
+
 class _FakeLotListNotifier extends LotListNotifier {
   _FakeLotListNotifier(this.items);
 
@@ -660,6 +674,7 @@ void main() {
           kapalProvider.overrideWith(() => _FakeKapalNotifier(kapal)),
           jenisIkanProvider.overrideWith(() => _FakeJenisIkanNotifier(jenis)),
           lotListProvider.overrideWith(() => _FakeLotListNotifier([sampleLot(id: 1)])),
+          demoModeProvider.overrideWith(() => _FakeDemoModeNotifier(initial: true)),
         ],
         child: MaterialApp(
           theme: AppTheme.build(),
@@ -1028,6 +1043,7 @@ void main() {
           kapalProvider.overrideWith(() => _FakeKapalNotifier([Kapal(id: 1, nelayanId: 1, nama: 'KM Sinar Bahari', createdAt: now)])),
           jenisIkanProvider.overrideWith(() => _FakeJenisIkanNotifier([JenisIkan(id: 1, nama: 'Tongkol', hargaAwalPerKg: 20000, createdAt: now)])),
           lotListProvider.overrideWith(() => _FakeLotListNotifier([sampleLot(id: 1)])),
+          demoModeProvider.overrideWith(() => _FakeDemoModeNotifier(initial: true)),
         ],
         child: MaterialApp(theme: AppTheme.build(), home: const MasterDataScreen()),
       ),

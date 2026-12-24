@@ -27,6 +27,7 @@ class MasterDataScreen extends ConsumerStatefulWidget {
 
 class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
   MasterSegmen _segmen = MasterSegmen.nelayan;
+  bool _togglingDemo = false;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +35,7 @@ class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
     final kapalAsync = ref.watch(kapalProvider);
     final jenisAsync = ref.watch(jenisIkanProvider);
     final lotAsync = ref.watch(lotListProvider);
+    final demoModeAsync = ref.watch(demoModeProvider);
     final semua = [nelayanAsync, kapalAsync, jenisAsync, lotAsync];
 
     Widget body;
@@ -65,6 +67,7 @@ class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
         kapal: kapalAsync.requireValue,
         jenis: jenisAsync.requireValue,
         lots: lotAsync.requireValue,
+        demoModeAsync: demoModeAsync,
       );
     }
 
@@ -112,6 +115,7 @@ class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
     required List<Kapal> kapal,
     required List<JenisIkan> jenis,
     required List<LotView> lots,
+    required AsyncValue<bool> demoModeAsync,
   }) {
     final lotPerNelayan = <int, int>{};
     final kapalDipakai = <int>{};
@@ -210,6 +214,13 @@ class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _ModeDemoSection(
+            enabled: demoModeAsync.value,
+            busy: _togglingDemo || demoModeAsync.isLoading,
+            hasError: demoModeAsync.hasError,
+            onChanged: _onModeDemoChanged,
+          ),
+          const SizedBox(height: AppSpacing.sp3),
           AppSegmentControl<MasterSegmen>(
             items: MasterSegmen.values,
             selected: _segmen,
@@ -264,6 +275,39 @@ class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
     );
   }
 
+  Future<void> _onModeDemoChanged(bool enabled) async {
+    if (_togglingDemo) return;
+    if (!enabled) {
+      final lanjut = await showConfirmDialog(
+        context,
+        title: 'Matikan Mode Demo?',
+        message: dialogText(
+          'Data contoh yang dimuat Mode Demo akan dihapus, termasuk penawaran dan hasilnya. '
+          'Data buatan pengguna tetap disimpan. Data master contoh yang masih dipakai data pengguna juga dipertahankan.',
+        ),
+        confirmLabel: 'Hapus Data Demo',
+        destructive: true,
+        confirmKey: const ValueKey('mode-demo-confirm'),
+        cancelKey: const ValueKey('mode-demo-cancel'),
+      );
+      if (!lanjut || !mounted) return;
+    }
+    setState(() => _togglingDemo = true);
+    try {
+      await ref.read(demoModeProvider.notifier).setEnabled(enabled);
+    } catch (error) {
+      if (mounted) {
+        await showErrorDialog(
+          context,
+          error,
+          title: enabled ? 'Mode Demo belum dapat dinyalakan' : 'Mode Demo belum dapat dimatikan',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _togglingDemo = false);
+    }
+  }
+
   Future<void> _bukaForm({
     required MasterSegmen segmen,
     Nelayan? nelayan,
@@ -282,6 +326,96 @@ class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
         jenis: jenis,
         nelayanList: nelayanList,
         kapalDipakaiLot: kapalDipakai,
+      ),
+    );
+  }
+}
+
+class _ModeDemoSection extends StatelessWidget {
+  const _ModeDemoSection({
+    required this.enabled,
+    required this.busy,
+    required this.hasError,
+    required this.onChanged,
+  });
+
+  final bool? enabled;
+  final bool busy;
+  final bool hasError;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final aktif = enabled == true;
+    final status = enabled == null ? (hasError ? 'Tidak tersedia' : 'Memuat...') : (aktif ? 'Menyala' : 'Mati');
+    final dapatDiubah = enabled != null && !busy;
+    return AppCard(
+      key: const ValueKey('mode-demo-section'),
+      padding: const EdgeInsets.all(AppSpacing.sp4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Mode Demo',
+                  key: ValueKey('mode-demo-title'),
+                  style: TextStyle(
+                    fontSize: AppFontSizes.judulKartu,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                    color: AppColors.teksUtama,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sp1),
+                Text(
+                  status,
+                  key: const ValueKey('mode-demo-status'),
+                  style: TextStyle(
+                    fontSize: AppFontSizes.label,
+                    fontWeight: FontWeight.w600,
+                    color: aktif ? AppColors.biruTeks : AppColors.teksSekunder,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sp1),
+                const Text(
+                  'Saat menyala, data contoh dimuat dan masuk statistik. Saat dimatikan, data contoh dihapus dan data buatan pengguna tetap disimpan.',
+                  key: ValueKey('mode-demo-desc'),
+                  style: TextStyle(
+                    fontSize: AppFontSizes.keterangan,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.teksSekunder,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sp2),
+          Semantics(
+            container: true,
+            label: 'Mode Demo',
+            value: status,
+            toggled: aktif,
+            enabled: dapatDiubah,
+            hint: aktif ? 'Matikan mode demo' : 'Nyalakan mode demo',
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: AppSizes.sentuhMin, minHeight: AppSizes.sentuhMin),
+              child: SizedBox(
+                height: AppSizes.sentuhMin,
+                child: Switch(
+                  key: const ValueKey('mode-demo-switch'),
+                  value: aktif,
+                  onChanged: dapatDiubah ? onChanged : null,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

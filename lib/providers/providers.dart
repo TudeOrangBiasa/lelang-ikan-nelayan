@@ -29,6 +29,31 @@ final dataRevisionProvider = NotifierProvider<DataRevisionNotifier, int>(
   DataRevisionNotifier.new,
 );
 
+/// Status Mode Demo yang persisten di app_settings. Semua koleksi memakai
+/// dataRevisionProvider sehingga ikut segar sesudah toggle.
+class DemoModeNotifier extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() {
+    ref.watch(dataRevisionProvider);
+    return ref.read(repositoryProvider).demoModeEnabled();
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    final repo = ref.read(repositoryProvider);
+    if (enabled) {
+      await repo.aktifkanModeDemo();
+    } else {
+      await repo.matikanModeDemo();
+    }
+    ref.read(dataRevisionProvider.notifier).bump();
+    state = AsyncData(await repo.demoModeEnabled());
+  }
+}
+
+final demoModeProvider = AsyncNotifierProvider<DemoModeNotifier, bool>(
+  DemoModeNotifier.new,
+);
+
 /// Koleksi Nelayan.
 class NelayanNotifier extends AsyncNotifier<List<Nelayan>> {
   @override

@@ -141,40 +141,42 @@ class _LotListContent extends StatelessWidget {
             child: _SummaryRingCard(lots: lots, now: now),
           ),
           const SizedBox(height: AppSpacing.sp3),
-          _SearchBox(controller: searchController),
-          const SizedBox(height: AppSpacing.sp3),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            child: Row(
-              children: [
-                FilterChipButton(
-                  key: const ValueKey('filter-semua'),
-                  label: 'Semua',
-                  selected: filter == null,
-                  onTap: () => onFilterChanged(null),
-                ),
-                for (final status in LotStatus.values) ...[
-                  const SizedBox(width: AppSpacing.sp2),
+          if (lots.isNotEmpty) ...[
+            _SearchBox(controller: searchController),
+            const SizedBox(height: AppSpacing.sp3),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: Row(
+                children: [
                   FilterChipButton(
-                    key: ValueKey('filter-${status.dbValue}'),
-                    label: statusVisual(status).label,
-                    selected: filter == status,
-                    onTap: () => onFilterChanged(status),
+                    key: const ValueKey('filter-semua'),
+                    label: 'Semua',
+                    selected: filter == null,
+                    onTap: () => onFilterChanged(null),
                   ),
+                  for (final status in LotStatus.values) ...[
+                    const SizedBox(width: AppSpacing.sp2),
+                    FilterChipButton(
+                      key: ValueKey('filter-${status.dbValue}'),
+                      label: statusVisual(status).label,
+                      selected: filter == status,
+                      onTap: () => onFilterChanged(status),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.sp3),
+            const SizedBox(height: AppSpacing.sp3),
+          ],
           if (terfilter.isEmpty)
             EmptyState(
               key: const ValueKey('lot-list-kosong'),
-              icon: Icons.search_off_rounded,
-              title: 'Lot tidak ditemukan',
-              message: q.isNotEmpty || filter != null
-                  ? 'Ubah pencarian atau filter status untuk melihat lot lain.'
-                  : 'Belum ada lot tercatat. Ketuk Catat Lot untuk memulai.',
+              icon: lots.isEmpty ? Icons.inbox_outlined : Icons.search_off_rounded,
+              title: lots.isEmpty ? 'Belum ada lot' : 'Lot tidak ditemukan',
+              message: lots.isEmpty
+                  ? 'Ketuk tombol Catat Lot di kanan bawah untuk mulai mencatat lot pertama.'
+                  : 'Ubah pencarian atau filter status untuk melihat lot lain.',
             )
           else
             for (var i = 0; i < terfilter.length; i++) ...[

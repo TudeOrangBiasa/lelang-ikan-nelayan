@@ -51,12 +51,13 @@ class AppException implements Exception {
 DateTime parseIso(Object? value) => DateTime.parse(value as String);
 
 class Nelayan {
-  const Nelayan({this.id, required this.nama, this.telepon, this.alamat, required this.createdAt});
+  const Nelayan({this.id, required this.nama, this.telepon, this.alamat, required this.createdAt, this.isDemo = false});
   final int? id;
   final String nama;
   final String? telepon;
   final String? alamat;
   final DateTime createdAt;
+  final bool isDemo;
 
   factory Nelayan.fromMap(Map<String, Object?> m) => Nelayan(
         id: m['id'] as int?,
@@ -64,6 +65,7 @@ class Nelayan {
         telepon: m['telepon'] as String?,
         alamat: m['alamat'] as String?,
         createdAt: parseIso(m['createdAt']),
+        isDemo: ((m['is_demo'] as int?) ?? 0) == 1,
       );
 
   Map<String, Object?> toMap() => {
@@ -72,19 +74,28 @@ class Nelayan {
         'telepon': telepon,
         'alamat': alamat,
         'createdAt': createdAt.toIso8601String(),
+        'is_demo': isDemo ? 1 : 0,
       };
 
-  Nelayan copyWith({int? id, String? nama, String? telepon, String? alamat, DateTime? createdAt}) =>
-      Nelayan(id: id ?? this.id, nama: nama ?? this.nama, telepon: telepon ?? this.telepon, alamat: alamat ?? this.alamat, createdAt: createdAt ?? this.createdAt);
+  Nelayan copyWith({int? id, String? nama, String? telepon, String? alamat, DateTime? createdAt, bool? isDemo}) =>
+      Nelayan(
+        id: id ?? this.id,
+        nama: nama ?? this.nama,
+        telepon: telepon ?? this.telepon,
+        alamat: alamat ?? this.alamat,
+        createdAt: createdAt ?? this.createdAt,
+        isDemo: isDemo ?? this.isDemo,
+      );
 }
 
 class Kapal {
-  const Kapal({this.id, required this.nelayanId, required this.nama, this.nomorLambung, required this.createdAt});
+  const Kapal({this.id, required this.nelayanId, required this.nama, this.nomorLambung, required this.createdAt, this.isDemo = false});
   final int? id;
   final int nelayanId;
   final String nama;
   final String? nomorLambung;
   final DateTime createdAt;
+  final bool isDemo;
 
   factory Kapal.fromMap(Map<String, Object?> m) => Kapal(
         id: m['id'] as int?,
@@ -92,6 +103,7 @@ class Kapal {
         nama: m['nama'] as String,
         nomorLambung: m['nomorLambung'] as String?,
         createdAt: parseIso(m['createdAt']),
+        isDemo: ((m['is_demo'] as int?) ?? 0) == 1,
       );
 
   Map<String, Object?> toMap() => {
@@ -100,21 +112,24 @@ class Kapal {
         'nama': nama,
         'nomorLambung': nomorLambung,
         'createdAt': createdAt.toIso8601String(),
+        'is_demo': isDemo ? 1 : 0,
       };
 }
 
 class JenisIkan {
-  const JenisIkan({this.id, required this.nama, required this.hargaAwalPerKg, required this.createdAt});
+  const JenisIkan({this.id, required this.nama, required this.hargaAwalPerKg, required this.createdAt, this.isDemo = false});
   final int? id;
   final String nama;
   final int hargaAwalPerKg;
   final DateTime createdAt;
+  final bool isDemo;
 
   factory JenisIkan.fromMap(Map<String, Object?> m) => JenisIkan(
         id: m['id'] as int?,
         nama: m['nama'] as String,
         hargaAwalPerKg: m['hargaAwalPerKg'] as int,
         createdAt: parseIso(m['createdAt']),
+        isDemo: ((m['is_demo'] as int?) ?? 0) == 1,
       );
 
   Map<String, Object?> toMap() => {
@@ -122,6 +137,7 @@ class JenisIkan {
         'nama': nama,
         'hargaAwalPerKg': hargaAwalPerKg,
         'createdAt': createdAt.toIso8601String(),
+        'is_demo': isDemo ? 1 : 0,
       };
 }
 
@@ -138,6 +154,7 @@ class Lot {
     required this.status,
     required this.createdAt,
     this.closedAt,
+    this.isDemo = false,
   });
 
   final int? id;
@@ -151,6 +168,7 @@ class Lot {
   final LotStatus status;
   final DateTime createdAt;
   final DateTime? closedAt;
+  final bool isDemo;
 
   factory Lot.fromMap(Map<String, Object?> m) => Lot(
         id: m['id'] as int?,
@@ -164,6 +182,7 @@ class Lot {
         status: LotStatus.fromDb(m['status'] as String),
         createdAt: parseIso(m['createdAt']),
         closedAt: m['closedAt'] == null ? null : parseIso(m['closedAt']),
+        isDemo: ((m['is_demo'] as int?) ?? 0) == 1,
       );
 
   Map<String, Object?> toMap() => {
@@ -178,6 +197,7 @@ class Lot {
         'status': status.dbValue,
         'createdAt': createdAt.toIso8601String(),
         'closedAt': closedAt?.toIso8601String(),
+        'is_demo': isDemo ? 1 : 0,
       };
 }
 

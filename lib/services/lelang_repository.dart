@@ -16,6 +16,77 @@ class LelangRepository {
   Future<bool> foreignKeysEnabled() => _appDb.foreignKeysEnabled();
 
   // ---------------------------------------------------------------------------
+  // Mode Demo
+  // ---------------------------------------------------------------------------
+
+  Future<bool> demoModeEnabled() async {
+    final db = await _db;
+    final rows = await db.query(
+      'app_settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [AppDatabase.demoModeKey],
+      limit: 1,
+    );
+    if (rows.isEmpty) return true;
+    return rows.first['value'] == '1';
+  }
+
+  /// Menyalakan Mode Demo. Seed relatif hari ini hanya dimuat bila belum ada
+  /// lot demo satu pun; pemanggilan berulang tidak menggandakan data.
+  Future<void> aktifkanModeDemo({DateTime? now}) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      final demoLots = Sqflite.firstIntValue(
+            await txn.rawQuery('SELECT COUNT(*) FROM lot WHERE is_demo = 1'),
+          ) ??
+          0;
+      if (demoLots == 0) {
+        await AppDatabase.seedDemoData(txn, now: now ?? DateTime.now());
+      }
+      await AppDatabase.writeDemoMode(txn, true);
+    }, exclusive: true);
+  }
+
+  /// Mematikan Mode Demo dalam satu transaksi: hapus hasil, penawaran, dan lot
+  /// demo; master demo yang masih dirujuk data non-demo diadopsi (is_demo=0),
+  /// sisanya dihapus sesuai urutan foreign key.
+  Future<void> matikanModeDemo() async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      final demoLotIds = (await txn.query('lot', columns: ['id'], where: 'is_demo = 1'))
+          .map((row) => row['id'] as int)
+          .toList();
+      if (demoLotIds.isNotEmpty) {
+        final placeholders = List.filled(demoLotIds.length, '?').join(',');
+        await txn.delete('hasil_lelang', where: 'lotId IN ($placeholders)', whereArgs: demoLotIds);
+        await txn.delete('penawaran', where: 'lotId IN ($placeholders)', whereArgs: demoLotIds);
+        await txn.delete('lot', where: 'is_demo = 1');
+      }
+      // Kapal demo yang masih dipakai lot pengguna tetap ada dan menjadi milik data pengguna.
+      await txn.rawUpdate('''
+        UPDATE kapal SET is_demo = 0
+        WHERE is_demo = 1 AND id IN (SELECT kapalId FROM lot WHERE kapalId IS NOT NULL)
+      ''');
+      await txn.rawDelete('DELETE FROM kapal WHERE is_demo = 1');
+      // Nelayan demo yang masih dirujuk kapal atau lot pengguna dipertahankan.
+      await txn.rawUpdate('''
+        UPDATE nelayan SET is_demo = 0
+        WHERE is_demo = 1
+          AND (id IN (SELECT nelayanId FROM kapal) OR id IN (SELECT nelayanId FROM lot))
+      ''');
+      await txn.rawDelete('DELETE FROM nelayan WHERE is_demo = 1');
+      // Jenis ikan demo yang masih dipakai lot pengguna dipertahankan.
+      await txn.rawUpdate('''
+        UPDATE jenis_ikan SET is_demo = 0
+        WHERE is_demo = 1 AND id IN (SELECT jenisIkanId FROM lot)
+      ''');
+      await txn.rawDelete('DELETE FROM jenis_ikan WHERE is_demo = 1');
+      await AppDatabase.writeDemoMode(txn, false);
+    }, exclusive: true);
+  }
+
+  // ---------------------------------------------------------------------------
   // Nelayan
   // ---------------------------------------------------------------------------
 
@@ -47,6 +118,7 @@ class LelangRepository {
         'telepon': teleponBersih,
         'alamat': alamatBersih,
         'createdAt': DateTime.now().toIso8601String(),
+        'is_demo': 0,
       });
     } on DatabaseException {
       throw const AppException('Data nelayan gagal disimpan.');
@@ -135,6 +207,7 @@ class LelangRepository {
         'nama': namaBersih,
         'nomorLambung': nomorBersih,
         'createdAt': DateTime.now().toIso8601String(),
+        'is_demo': 0,
       });
     } on DatabaseException {
       throw const AppException('Data kapal gagal disimpan.');
@@ -240,6 +313,7 @@ class LelangRepository {
         'nama': namaBersih,
         'hargaAwalPerKg': hargaAwalPerKg,
         'createdAt': DateTime.now().toIso8601String(),
+        'is_demo': 0,
       });
     } on DatabaseException {
       throw const AppException('Nama jenis ikan sudah terdaftar.');
@@ -408,6 +482,7 @@ class LelangRepository {
         'status': LotStatus.siapLelang.dbValue,
         'createdAt': DateTime.now().toIso8601String(),
         'closedAt': null,
+        'is_demo': 0,
       });
     } on DatabaseException {
       throw const AppException('Lot gagal disimpan karena data relasi tidak valid.');
