@@ -1,9 +1,5 @@
 # Lelang Ikan Nelayan
 
-**I Putu Gede Saputra**
-
-NIM 2401020022
-
 <p align="center">
   <img src="docs/logo/lockup-light.png#gh-light-mode-only" alt="Lelang Ikan Nelayan" width="520">
   <img src="docs/logo/lockup-dark.png#gh-dark-mode-only" alt="Lelang Ikan Nelayan" width="520">
