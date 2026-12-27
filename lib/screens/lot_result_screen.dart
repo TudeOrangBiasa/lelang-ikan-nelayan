@@ -409,77 +409,125 @@ class _WinnerCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.emoji_events_outlined, size: 15, color: AppColors.biruTeks),
-              const SizedBox(width: AppSpacing.sp1),
-              const Expanded(
-                child: Text(
-                  'Pemenang',
-                  style: TextStyle(
-                    fontSize: AppFontSizes.label,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.1,
-                    color: AppColors.biruTeks,
-                    height: 1.15,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const labelStyle = TextStyle(
+                fontSize: AppFontSizes.label,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.1,
+                color: AppColors.biruTeks,
+                height: 1.15,
+              );
+              const ikonKepala = Icon(Icons.emoji_events_outlined, size: 15, color: AppColors.biruTeks);
+              final visual = statusVisual(view.lot.status);
+              final chipStyle = TextStyle(
+                fontSize: AppFontSizes.keterangan,
+                fontWeight: FontWeight.w600,
+                color: visual.fg,
+                height: 1.1,
+              );
+              // Lebar chip mengikuti rumus StatusChip: padding horizontal 12
+              // dua sisi, ikon 13, jarak 4, lalu label status terukur.
+              final lebarChip = 12 * 2 +
+                  13 +
+                  AppSpacing.sp1 +
+                  lebarTeksTerukur(context, visual.label, chipStyle);
+              final lebarKepala = 15 + AppSpacing.sp1 + lebarTeksTerukur(context, 'Pemenang', labelStyle);
+              final muatSejajar =
+                  !constraints.hasBoundedWidth || lebarKepala + AppSpacing.sp2 + lebarChip <= constraints.maxWidth;
+              if (muatSejajar) {
+                return Row(
+                  children: [
+                    ikonKepala,
+                    const SizedBox(width: AppSpacing.sp1),
+                    const Expanded(child: Text('Pemenang', style: labelStyle)),
+                    const SizedBox(width: AppSpacing.sp2),
+                    StatusChip(key: const ValueKey('result-status'), status: view.lot.status),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [ikonKepala, const SizedBox(width: AppSpacing.sp1), const Text('Pemenang', style: labelStyle)],
                   ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sp2),
-              StatusChip(
-                key: const ValueKey('result-status'),
-                status: view.lot.status,
-              ),
-            ],
+                  const SizedBox(height: AppSpacing.sp1),
+                  StatusChip(key: const ValueKey('result-status'), status: view.lot.status),
+                ],
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.sp2),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Text(
-                  hasil.namaPemenang,
-                  key: const ValueKey('result-pemenang'),
-                  softWrap: true,
-                  style: const TextStyle(
-                    fontSize: AppFontSizes.judulBagian,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.4,
-                    color: AppColors.teksUtama,
-                    height: 1.12,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sp3),
-              Column(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const nameStyle = TextStyle(
+                fontSize: AppFontSizes.judulBagian,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.4,
+                color: AppColors.teksUtama,
+                height: 1.12,
+              );
+              const labelStyle = TextStyle(
+                fontSize: AppFontSizes.keterangan,
+                fontWeight: FontWeight.w500,
+                color: AppColors.teksSekunder,
+                height: 1.2,
+              );
+              const valueStyle = TextStyle(
+                fontSize: AppFontSizes.heroKecil,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                letterSpacing: -0.7,
+                color: AppColors.teksUtama,
+                fontFeatures: AppTextStyles.tabular,
+              );
+              final valueText = formatRupiah(hasil.hargaMenangPerKg);
+              final lebarKanan = lebarTeksTerukur(context, 'Harga menang per kg', labelStyle) >
+                      lebarTeksTerukur(context, valueText, valueStyle)
+                  ? lebarTeksTerukur(context, 'Harga menang per kg', labelStyle)
+                  : lebarTeksTerukur(context, valueText, valueStyle);
+              var lebarKataTerpanjang = 0.0;
+              for (final kata in hasil.namaPemenang.trim().split(RegExp(r'\s+'))) {
+                if (kata.isEmpty) continue;
+                final lebarKata = lebarTeksTerukur(context, kata, nameStyle);
+                if (lebarKata > lebarKataTerpanjang) lebarKataTerpanjang = lebarKata;
+              }
+              final muatSejajar = !constraints.hasBoundedWidth ||
+                  lebarKanan + AppSpacing.sp3 + lebarKataTerpanjang <= constraints.maxWidth;
+              final nama = Text(
+                hasil.namaPemenang,
+                key: const ValueKey('result-pemenang'),
+                softWrap: true,
+                style: nameStyle,
+              );
+              final kolomHarga = Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Harga menang per kg',
-                    style: TextStyle(
-                      fontSize: AppFontSizes.keterangan,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.teksSekunder,
-                      height: 1.2,
-                    ),
-                  ),
+                  const Text('Harga menang per kg', style: labelStyle),
                   const SizedBox(height: AppSpacing.sp2),
-                  Text(
-                    formatRupiah(hasil.hargaMenangPerKg),
-                    key: const ValueKey('result-harga-menang'),
-                    style: const TextStyle(
-                      fontSize: AppFontSizes.heroKecil,
-                      fontWeight: FontWeight.w600,
-                      height: 1,
-                      letterSpacing: -0.7,
-                      color: AppColors.teksUtama,
-                      fontFeatures: AppTextStyles.tabular,
-                    ),
-                  ),
+                  Text(valueText, key: const ValueKey('result-harga-menang'), style: valueStyle),
                 ],
-              ),
-            ],
+              );
+              if (muatSejajar) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [Expanded(child: nama), const SizedBox(width: AppSpacing.sp3), kolomHarga],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  nama,
+                  const SizedBox(height: AppSpacing.sp2),
+                  const Text('Harga menang per kg', textAlign: TextAlign.right, style: labelStyle),
+                  const SizedBox(height: AppSpacing.sp2),
+                  Text(valueText, key: const ValueKey('result-harga-menang'), textAlign: TextAlign.right, style: valueStyle),
+                ],
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.sp2),
           Text(
@@ -512,46 +560,56 @@ class _ValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final labelStyle = TextStyle(
+      fontSize: AppFontSizes.label,
+      fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
+      color: AppColors.teksIsi,
+      height: 1.35,
+    );
+    final valueStyle = emphasized
+        ? const TextStyle(
+            fontSize: AppFontSizes.nominalBesar,
+            fontWeight: FontWeight.w600,
+            height: 1.1,
+            letterSpacing: -0.2,
+            color: AppColors.teksUtama,
+            fontFeatures: AppTextStyles.tabular,
+          )
+        : const TextStyle(
+            fontSize: AppFontSizes.label,
+            fontWeight: FontWeight.w600,
+            height: 1.35,
+            color: AppColors.teksIsi,
+            fontFeatures: AppTextStyles.tabular,
+          );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: emphasized ? AppSpacing.sp3 : AppSpacing.sp1),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              softWrap: true,
-              style: TextStyle(
-                fontSize: AppFontSizes.label,
-                fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
-                color: AppColors.teksIsi,
-                height: 1.35,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sp3),
-          Text(
-            value,
-            softWrap: true,
-            textAlign: TextAlign.right,
-            style: emphasized
-                ? const TextStyle(
-                    fontSize: AppFontSizes.nominalBesar,
-                    fontWeight: FontWeight.w600,
-                    height: 1.1,
-                    letterSpacing: -0.2,
-                    color: AppColors.teksUtama,
-                    fontFeatures: AppTextStyles.tabular,
-                  )
-                : const TextStyle(
-                    fontSize: AppFontSizes.label,
-                    fontWeight: FontWeight.w600,
-                    height: 1.35,
-                    color: AppColors.teksIsi,
-                    fontFeatures: AppTextStyles.tabular,
-                  ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final muatSejajar = !constraints.hasBoundedWidth ||
+              lebarTeksTerukur(context, label, labelStyle) +
+                      AppSpacing.sp3 +
+                      lebarTeksTerukur(context, value, valueStyle) <=
+                  constraints.maxWidth;
+          if (muatSejajar) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: Text(label, softWrap: true, style: labelStyle)),
+                const SizedBox(width: AppSpacing.sp3),
+                Text(value, softWrap: true, textAlign: TextAlign.right, style: valueStyle),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(label, softWrap: true, style: labelStyle),
+              const SizedBox(height: AppSpacing.sp1),
+              Text(value, softWrap: true, textAlign: TextAlign.right, style: valueStyle),
+            ],
+          );
+        },
       ),
     );
   }
@@ -662,25 +720,41 @@ class _PaymentFormCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              const Expanded(
-                child: Text(
-                  'Pembayaran',
-                  style: TextStyle(
-                    fontSize: AppFontSizes.judulKartu,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.2,
-                    color: AppColors.teksUtama,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sp2),
-              Text('Metode pembayaran', style: AppTextStyles.label.copyWith(fontWeight: FontWeight.w500)),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const titleStyle = TextStyle(
+                fontSize: AppFontSizes.judulKartu,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
+                color: AppColors.teksUtama,
+                height: 1.25,
+              );
+              final keteranganStyle = AppTextStyles.label.copyWith(fontWeight: FontWeight.w500);
+              final muatSejajar = !constraints.hasBoundedWidth ||
+                  lebarTeksTerukur(context, 'Pembayaran', titleStyle) +
+                          AppSpacing.sp2 +
+                          lebarTeksTerukur(context, 'Metode pembayaran', keteranganStyle) <=
+                      constraints.maxWidth;
+              if (muatSejajar) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    const Expanded(child: Text('Pembayaran', style: titleStyle)),
+                    const SizedBox(width: AppSpacing.sp2),
+                    Text('Metode pembayaran', style: keteranganStyle),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Pembayaran', style: titleStyle),
+                  const SizedBox(height: AppSpacing.sp1),
+                  Text('Metode pembayaran', style: keteranganStyle),
+                ],
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.sp3),
           Row(
@@ -824,7 +898,7 @@ class _MetodePilihan extends StatelessWidget {
               color: selected ? AppColors.kartu : AppColors.permukaanInset,
               borderRadius: BorderRadius.circular(AppSizes.radiusField),
               border: Border.all(
-                color: selected ? AppColors.biruUtama : Colors.transparent,
+                color: selected ? AppColors.biruUtama : AppColors.garisField,
                 width: 2,
               ),
             ),

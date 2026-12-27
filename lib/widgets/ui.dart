@@ -604,6 +604,9 @@ class _SecondaryButtonState extends State<SecondaryButton> {
 }
 
 /// Tombol outline biru untuk aksi sekunder seperti Ubah Lot dan Lihat Hasil.
+/// Labelnya fleksibel dengan ellipsis seperti keluarga tombol pill lain, dan
+/// [fontSize] memungkinkan aksi sekunder di bawah aksi utama memakai bobot
+/// label yang lebih kecil tanpa resep tombol baru.
 class OutlineBlueButton extends StatefulWidget {
   const OutlineBlueButton({
     super.key,
@@ -611,12 +614,16 @@ class OutlineBlueButton extends StatefulWidget {
     required this.onPressed,
     this.icon,
     this.height = AppSizes.tinggiTombol,
+    this.fontSize = AppFontSizes.nominal,
+    this.padding = const EdgeInsets.symmetric(horizontal: AppSpacing.sp5),
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
   final double height;
+  final double fontSize;
+  final EdgeInsetsGeometry padding;
 
   @override
   State<OutlineBlueButton> createState() => _OutlineBlueButtonState();
@@ -659,7 +666,7 @@ class _OutlineBlueButtonState extends State<OutlineBlueButton> {
                 borderRadius: BorderRadius.circular(AppSizes.radiusPil),
                 border: Border.all(color: border, width: 1.5),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sp5),
+              padding: widget.padding,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -667,14 +674,19 @@ class _OutlineBlueButtonState extends State<OutlineBlueButton> {
                     Icon(widget.icon, size: 18, color: fg),
                     const SizedBox(width: 8),
                   ],
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: AppFontSizes.nominal,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.2,
-                      color: fg,
-                      height: 1.2,
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: widget.fontSize,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.2,
+                        color: fg,
+                        height: 1.2,
+                      ),
                     ),
                   ),
                 ],
@@ -778,13 +790,16 @@ class StatusChip extends StatelessWidget {
           children: [
             Icon(v.icon, size: 13, color: v.fg),
             const SizedBox(width: 4),
-            Text(
-              v.label,
-              style: TextStyle(
-                fontSize: AppFontSizes.keterangan,
-                fontWeight: FontWeight.w600,
-                color: v.fg,
-                height: 1.1,
+            Flexible(
+              child: Text(
+                v.label,
+                softWrap: true,
+                style: TextStyle(
+                  fontSize: AppFontSizes.keterangan,
+                  fontWeight: FontWeight.w600,
+                  color: v.fg,
+                  height: 1.1,
+                ),
               ),
             ),
           ],
@@ -1805,3 +1820,17 @@ class RouteErrorPage extends StatelessWidget {
 
 /// Format angka rupiah dengan tabular figures untuk nominal yang diam.
 TextStyle tabularStyle(TextStyle base) => base.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+/// Mengukur lebar satu baris teks pada skala teks berjalan. Dipakai pola
+/// adaptif baris label dan nilai: susunan sejajar dipertahankan bila label
+/// dan nilai terukur muat, selain itu label membungkus dan nilai turun ke
+/// baris sendiri rata kanan tanpa ellipsis, sama seperti pola pil countdown.
+double lebarTeksTerukur(BuildContext context, String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  return painter.width;
+}

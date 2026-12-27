@@ -16,6 +16,8 @@ import 'package:lelang_ikan_nelayan/theme/tokens.dart';
 import 'package:lelang_ikan_nelayan/widgets/overlays.dart';
 import 'package:lelang_ikan_nelayan/widgets/ui.dart';
 
+void _noop() {}
+
 bool hasFocusRing(WidgetTester tester) {
   return tester.widgetList<DecoratedBox>(find.byType(DecoratedBox)).any((box) {
     if (box.position != DecorationPosition.foreground) return false;
@@ -142,6 +144,115 @@ class _FakeJenisIkanNotifier extends JenisIkanNotifier {
 
   @override
   Future<List<JenisIkan>> build() async => items;
+}
+
+class _SkalaDua extends StatelessWidget {
+  const _SkalaDua(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
+      child: child,
+    );
+  }
+}
+
+Future<void> _pumpHasilSkala200(WidgetTester tester, {required double width}) async {
+  tester.view.physicalSize = Size(width, 900);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final now = DateTime.now();
+  final lot = sampleLot(id: 1, status: LotStatus.menungguBayar);
+  final bids = [
+    Penawaran(id: 1, lotId: 1, namaPembeli: 'Budi Santoso', hargaPerKg: 21000, createdAt: now),
+  ];
+  final hasil = [
+    HasilLelang(
+      id: 1,
+      lotId: 1,
+      penawaranMenangId: 1,
+      namaPemenang: 'Budi Santoso',
+      hargaMenangPerKg: 21000,
+      beratKgSnapshot: 100,
+      nilaiLelang: 2100000,
+      retribusiNelayan: 52500,
+      retribusiPembeli: 52500,
+      diterimaNelayan: 2047500,
+      dibayarPembeli: 2152500,
+      closedAt: now,
+    ),
+  ];
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        lotListProvider.overrideWith(() => _FakeLotListNotifier([lot])),
+        penawaranProvider.overrideWith(() => _FakePenawaranNotifier(bids)),
+        hasilLelangProvider.overrideWith(() => _FakeHasilLelangNotifier(hasil)),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.build(),
+        home: MediaQuery(
+          data: MediaQueryData(size: Size(width, 900)),
+          child: _SkalaDua(const LotResultScreen(rawId: '1')),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void _assertHasilUtuh(WidgetTester tester) {
+  expect(tester.takeException(), isNull, reason: 'Tidak boleh ada overflow pada skala teks 200 persen');
+
+  final namaPemenang = tester.widget<Text>(find.byKey(const ValueKey('result-pemenang')));
+  expect(namaPemenang.data, 'Budi Santoso', reason: 'Nama pemenang harus utuh tanpa ellipsis');
+  final hargaMenang = tester.widget<Text>(find.byKey(const ValueKey('result-harga-menang')));
+  expect(hargaMenang.data, 'Rp21.000', reason: 'Nominal harga menang harus utuh tanpa ellipsis');
+
+  const labelBaris = [
+    'Berat lot',
+    'Nilai lelang',
+    'Retribusi nelayan 2,5 persen',
+    'Diterima nelayan',
+    'Retribusi pembeli 2,5 persen',
+    'Total bayar pembeli',
+  ];
+  for (final label in labelBaris) {
+    expect(find.text(label), findsOneWidget, reason: 'Label $label harus utuh');
+  }
+  expect(find.text('Harga menang per kg'), findsWidgets, reason: 'Label harga menang harus utuh');
+  expect(find.text('100 kg'), findsWidgets);
+  expect(find.text('Rp2.100.000'), findsOneWidget, reason: 'Nilai lelang harus utuh');
+  expect(find.text('Rp52.500'), findsNWidgets(2), reason: 'Kedua retribusi harus utuh');
+  expect(find.text('Rp2.047.500'), findsOneWidget, reason: 'Diterima nelayan harus utuh');
+  expect(find.text('Rp2.152.500'), findsOneWidget, reason: 'Total bayar pembeli harus utuh');
+  expect(find.text('Pembayaran'), findsOneWidget);
+  expect(find.text('Metode pembayaran'), findsWidgets, reason: 'Keterangan Metode pembayaran harus terbaca penuh');
+
+  final kartuRingkasan = tester.getRect(find.byKey(const ValueKey('result-ringkasan')));
+  for (final nilai in ['Rp2.100.000', 'Rp52.500', 'Rp2.047.500', 'Rp2.152.500']) {
+    final rect = tester.getRect(find.text(nilai).first);
+    expect(rect.left, greaterThanOrEqualTo(kartuRingkasan.left - 0.01), reason: '$nilai harus berada di dalam kartu ringkasan');
+    expect(rect.right, lessThanOrEqualTo(kartuRingkasan.right + 0.01), reason: '$nilai harus berada di dalam kartu ringkasan');
+  }
+
+  final kartuPemenang = tester.getRect(
+    find.ancestor(of: find.byKey(const ValueKey('result-pemenang')), matching: find.byType(AppCard)).first,
+  );
+  for (final key in ['result-pemenang', 'result-harga-menang']) {
+    final rect = tester.getRect(find.byKey(ValueKey(key)));
+    expect(rect.left, greaterThanOrEqualTo(kartuPemenang.left - 0.01), reason: '$key harus berada di dalam kartu pemenang');
+    expect(rect.right, lessThanOrEqualTo(kartuPemenang.right + 0.01), reason: '$key harus berada di dalam kartu pemenang');
+  }
+
+  final kartuPembayaran = tester.getRect(find.byKey(const ValueKey('result-pembayaran')));
+  final keterangan = tester.getRect(find.text('Metode pembayaran').first);
+  expect(keterangan.left, greaterThanOrEqualTo(kartuPembayaran.left - 0.01));
+  expect(keterangan.right, lessThanOrEqualTo(kartuPembayaran.right + 0.01), reason: 'Keterangan Metode pembayaran harus berada di dalam kartu');
 }
 
 void main() {
@@ -1487,6 +1598,294 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('konsistensi: Ubah Lot dan Hapus Lot memakai resep tombol outline bersama dengan umpan balik tekan pointer-down', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(),
+        home: Scaffold(
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.tepiHalaman),
+              child: LotSiapActions(
+                busyMembuka: false,
+                busyMenghapus: false,
+                onBuka: () {},
+                onUbah: () {},
+                onHapus: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Color warnaLatar(String key) {
+      final container = tester.widget<AnimatedContainer>(
+        find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(AnimatedContainer)),
+      );
+      final decoration = container.decoration as BoxDecoration;
+      return decoration.color!;
+    }
+
+    expect(warnaLatar('detail-ubah-lot'), AppColors.kartu);
+    expect(warnaLatar('detail-hapus-lot'), AppColors.kartu);
+
+    final gestureUbah = await tester.createGesture();
+    await gestureUbah.down(tester.getCenter(find.byKey(const ValueKey('detail-ubah-lot'))));
+    await tester.pump();
+    expect(warnaLatar('detail-ubah-lot'), AppColors.biruMuda, reason: 'Ubah Lot harus merespons pada pointer-down');
+    await gestureUbah.up();
+    await tester.pumpAndSettle();
+
+    final gestureHapus = await tester.createGesture();
+    await gestureHapus.down(tester.getCenter(find.byKey(const ValueKey('detail-hapus-lot'))));
+    await tester.pump();
+    expect(warnaLatar('detail-hapus-lot'), const Color(0x14FF3B30), reason: 'Hapus Lot harus merespons pada pointer-down');
+    await gestureHapus.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('konsistensi: OutlineBlueButton pada lebar sempit dan skala teks 200 persen tidak overflow', (tester) async {
+    tester.view.physicalSize = const Size(200, 400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
+          child: child!,
+        ),
+        home: const Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 120,
+              child: OutlineBlueButton(label: 'Lihat Hasil dan Bayar', onPressed: _noop),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Lihat Hasil dan Bayar'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('konsistensi: kotak cari lot memakai batas field token saat belum fokus dan batas fokus saat fokus', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [lotListProvider.overrideWith(() => _FakeLotListNotifier([sampleLot()]))],
+        child: MaterialApp(theme: AppTheme.build(), home: const LotListScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Border batasKotakCari() {
+      final container = tester.widget<AnimatedContainer>(
+        find.ancestor(of: find.byKey(const ValueKey('lot-cari')), matching: find.byType(AnimatedContainer)).first,
+      );
+      return (container.foregroundDecoration as BoxDecoration).border as Border;
+    }
+
+    expect(batasKotakCari().top.color, AppColors.garisField, reason: 'Batas kotak cari yang belum fokus harus memakai token batas field');
+    expect(batasKotakCari().top.width, 1);
+    await tester.tap(find.byKey(const ValueKey('lot-cari')));
+    await tester.pumpAndSettle();
+    expect(batasKotakCari().top.color, AppColors.fokus);
+    expect(batasKotakCari().top.width, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('konsistensi: pil Periode laporan memakai batas field token', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    final data = LaporanData(
+      periode: PeriodeLaporan.semua,
+      baris: const [],
+      totalDiterimaBersih: 0,
+      totalLotLunas: 0,
+      totalLotMenunggu: 0,
+    );
+    final router = GoRouter(
+      initialLocation: '/report',
+      routes: [
+        GoRoute(path: '/report', builder: (_, _) => const ReportScreen()),
+        GoRoute(path: '/lot-list', builder: (_, _) => const Scaffold(body: Text('lot'))),
+        GoRoute(path: '/master-data', builder: (_, _) => const Scaffold(body: Text('data'))),
+        GoRoute(path: '/lot-detail/:id', builder: (_, _) => const Scaffold(body: Text('detail'))),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [laporanProvider.overrideWith(() => _FakeLaporanNotifier(data))],
+        child: MaterialApp.router(theme: AppTheme.build(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final material = tester.widget<Material>(
+      find.ancestor(of: find.byKey(const ValueKey('report-periode')), matching: find.byType(Material)).first,
+    );
+    final shape = material.shape as RoundedRectangleBorder?;
+    expect(shape, isNotNull, reason: 'Pil Periode harus memakai shape berbatas, bukan warna polos tanpa batas');
+    expect(shape!.side.color, AppColors.garisField, reason: 'Pil Periode harus berbatas field yang terlihat di atas latar surface');
+    expect(shape.side.width, 1);
+    expect(shape.borderRadius, BorderRadius.circular(AppSizes.radiusPil));
+    expect(tester.takeException(), isNull);
+    expect(now.isUtc, isFalse);
+  });
+
+  testWidgets('konsistensi: pilihan metode yang tidak terpilih tetap berbatas field yang terlihat', (tester) async {
+    final now = DateTime.now();
+    final lot = sampleLot(id: 1, status: LotStatus.menungguBayar);
+    final bids = [
+      Penawaran(id: 1, lotId: 1, namaPembeli: 'Budi Santoso', hargaPerKg: 21000, createdAt: now),
+    ];
+    final hasil = [
+      HasilLelang(
+        id: 1,
+        lotId: 1,
+        penawaranMenangId: 1,
+        namaPemenang: 'Budi Santoso',
+        hargaMenangPerKg: 21000,
+        beratKgSnapshot: 100,
+        nilaiLelang: 2100000,
+        retribusiNelayan: 52500,
+        retribusiPembeli: 52500,
+        diterimaNelayan: 2047500,
+        dibayarPembeli: 2152500,
+        closedAt: now,
+      ),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          lotListProvider.overrideWith(() => _FakeLotListNotifier([lot])),
+          penawaranProvider.overrideWith(() => _FakePenawaranNotifier(bids)),
+          hasilLelangProvider.overrideWith(() => _FakeHasilLelangNotifier(hasil)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(),
+          home: const MediaQuery(
+            data: MediaQueryData(size: Size(390, 844)),
+            child: LotResultScreen(rawId: '1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Border batasMetode(String key) {
+      final candidates = tester
+          .widgetList<AnimatedContainer>(
+            find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(AnimatedContainer)),
+          )
+          .where((c) => c.constraints?.minHeight == AppSizes.sentuhMin)
+          .toList();
+      expect(candidates, hasLength(1), reason: 'Kotak pilihan metode harus satu permukaan AnimatedContainer');
+      return (candidates.single.decoration as BoxDecoration).border as Border;
+    }
+
+    expect(batasMetode('metode-transfer').top.color, AppColors.garisField, reason: 'Pilihan metode yang tidak terpilih harus tetap berbatas field yang terlihat');
+    expect(batasMetode('metode-transfer').top.width, 2);
+    expect(batasMetode('metode-tunai').top.color, AppColors.biruUtama);
+    expect(batasMetode('metode-tunai').top.width, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('v4: laporan pada 320dp skala teks 200 persen tidak overflow dan nominal ringkasan utuh di dalam kartu', (tester) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    final data = LaporanData(
+      periode: PeriodeLaporan.semua,
+      baris: [
+        BarisLaporan(
+          nelayan: Nelayan(id: 1, nama: 'Budi Santoso', createdAt: now),
+          diterimaBersih: 1900000,
+          nilaiLelang: 1950000,
+          retribusiNelayan: 50000,
+          lotLunas: 1,
+          lotMenunggu: 1,
+          belumDibayar: 2255000,
+          menungguLotId: 7,
+        ),
+      ],
+      totalDiterimaBersih: 2145000,
+      totalLotLunas: 1,
+      totalLotMenunggu: 1,
+    );
+    final router = GoRouter(
+      initialLocation: '/report',
+      routes: [
+        GoRoute(
+          path: '/report',
+          builder: (_, _) => const MediaQuery(
+            data: MediaQueryData(size: Size(320, 900)),
+            child: _SkalaDua(ReportScreen()),
+          ),
+        ),
+        GoRoute(path: '/lot-list', builder: (_, _) => const Scaffold(body: Text('lot'))),
+        GoRoute(path: '/master-data', builder: (_, _) => const Scaffold(body: Text('data'))),
+        GoRoute(path: '/lot-detail/:id', builder: (_, _) => const Scaffold(body: Text('detail'))),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [laporanProvider.overrideWith(() => _FakeLaporanNotifier(data))],
+        child: MaterialApp.router(theme: AppTheme.build(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Ringkasan'), findsOneWidget);
+    expect(find.text('Rp2.145.000'), findsOneWidget, reason: 'Nominal hero ringkasan harus utuh tanpa ellipsis');
+    expect(find.text('Rp1.900.000'), findsOneWidget, reason: 'Nominal baris nelayan harus utuh tanpa ellipsis');
+    expect(find.text('Rp2.255.000'), findsOneWidget, reason: 'Nominal belum dibayar harus utuh tanpa ellipsis');
+
+    final kartuHero = tester.getRect(
+      find.ancestor(of: find.byKey(const ValueKey('report-hero-11')), matching: find.byType(AppCard)).first,
+    );
+    final hero = tester.getRect(find.byKey(const ValueKey('report-hero-11')));
+    expect(hero.left, greaterThanOrEqualTo(kartuHero.left - 0.01));
+    expect(hero.right, lessThanOrEqualTo(kartuHero.right + 0.01), reason: 'Nominal hero harus berada di dalam kartu');
+    final bersih = tester.getRect(find.byKey(const ValueKey('report-bersih-1')));
+    final kartuBaris = tester.getRect(
+      find.ancestor(of: find.byKey(const ValueKey('report-bersih-1')), matching: find.byType(AppCard)).first,
+    );
+    expect(bersih.right, lessThanOrEqualTo(kartuBaris.right + 0.01), reason: 'Nominal baris harus berada di dalam kartu');
+  });
+
+  testWidgets('v4: hasil pada 320dp skala teks 200 persen tidak overflow dan semua baris nilai utuh di dalam kartu', (tester) async {
+    await _pumpHasilSkala200(tester, width: 320);
+    _assertHasilUtuh(tester);
+  });
+
+  testWidgets('v4: hasil pada 390dp skala teks 200 persen tidak overflow dan semua baris nilai utuh di dalam kartu', (tester) async {
+    await _pumpHasilSkala200(tester, width: 390);
+    _assertHasilUtuh(tester);
   });
 
 }

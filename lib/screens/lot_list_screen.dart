@@ -535,8 +535,8 @@ class _SearchBoxState extends State<_SearchBox> {
           foregroundDecoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppSizes.radiusPil),
             border: Border.all(
-              color: _focused ? AppColors.fokus : Colors.transparent,
-              width: 2,
+              color: _focused ? AppColors.fokus : AppColors.garisField,
+              width: _focused ? 2 : 1,
             ),
           ),
           child: Row(

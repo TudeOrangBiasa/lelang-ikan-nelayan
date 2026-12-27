@@ -1009,69 +1009,23 @@ class LotSiapActions extends StatelessWidget {
   final VoidCallback onUbah;
   final VoidCallback onHapus;
 
-  Widget _tombolSekunder({
-    required Key key,
-    required String label,
-    required VoidCallback? onPressed,
-    required bool destructive,
-  }) {
-    final enabled = onPressed != null;
-    final fg = !enabled
-        ? AppColors.teksDiAtasRaised
-        : destructive
-            ? AppColors.merahTeks
-            : AppColors.biruTeks;
-    final border = !enabled
-        ? AppColors.pemisah
-        : destructive
-            ? AppColors.garisBahaya
-            : AppColors.biruUtama;
-    return PressableScale(
-      key: key,
-      semanticLabel: label,
-      pressedScale: 0.96,
-      onTap: onPressed,
-      child: Container(
-        height: AppSizes.tinggiTombol,
-        constraints: const BoxConstraints(minHeight: AppSizes.sentuhMin),
-        alignment: Alignment.center,
-        padding: EdgeInsets.zero,
-        decoration: BoxDecoration(
-          color: AppColors.kartu,
-          borderRadius: BorderRadius.circular(AppSizes.radiusPil),
-          border: Border.all(color: border, width: 1.5),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: AppFontSizes.label,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.2,
-            color: fg,
-            height: 1.2,
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final nonaktif = busyMembuka || busyMenghapus;
-    final ubah = _tombolSekunder(
+    // Aksi sekunder memakai resep tombol outline bersama dengan ukuran label
+    // yang sama seperti Tutup Lelang, bukan resep tombol sekali pakai layar ini.
+    final ubah = OutlineBlueButton(
       key: const ValueKey('detail-ubah-lot'),
       label: 'Ubah Lot',
-      destructive: false,
+      fontSize: AppFontSizes.label,
+      padding: EdgeInsets.zero,
       onPressed: nonaktif ? null : onUbah,
     );
-    final hapus = _tombolSekunder(
+    final hapus = DangerOutlineButton(
       key: const ValueKey('detail-hapus-lot'),
       label: 'Hapus Lot',
-      destructive: true,
+      fontSize: AppFontSizes.label,
+      padding: EdgeInsets.zero,
       onPressed: nonaktif ? null : onHapus,
     );
     return Column(
