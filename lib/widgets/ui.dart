@@ -232,6 +232,7 @@ class PressableScale extends StatefulWidget {
     this.semanticHint,
     this.enabled = true,
     this.selected,
+    this.focusNode,
   });
 
   final Widget child;
@@ -241,6 +242,7 @@ class PressableScale extends StatefulWidget {
   final String? semanticHint;
   final bool enabled;
   final bool? selected;
+  final FocusNode? focusNode;
 
   @override
   State<PressableScale> createState() => _PressableScaleState();
@@ -265,6 +267,7 @@ class _PressableScaleState extends State<PressableScale> {
       onTap: enabled ? widget.onTap : null,
       child: AppFocusRing(
         enabled: enabled,
+        focusNode: widget.focusNode,
         onActivate: widget.onTap,
         radius: AppSizes.radiusPil,
         child: GestureDetector(

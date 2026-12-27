@@ -81,8 +81,15 @@ class LelangRules {
     return best;
   }
 
+  /// Nilai uang dari berat dikali harga per kg dengan pembulatan rupiah
+  /// terdekat yang sama dengan nilai lelang. Dipakai juga untuk estimasi
+  /// nilai awal lot dari berat dan snapshot harga awal per kg.
+  static int nilaiDariBeratDanHargaPerKg({required double beratKg, required int hargaPerKg}) {
+    return (hargaPerKg * beratKg).round();
+  }
+
   static HitungHasil hitungHasil({required int hargaMenangPerKg, required double beratKg}) {
-    final nilai = (hargaMenangPerKg * beratKg).round();
+    final nilai = nilaiDariBeratDanHargaPerKg(beratKg: beratKg, hargaPerKg: hargaMenangPerKg);
     final retribusiNelayan = (nilai * tarifRetribusi).round();
     final retribusiPembeli = (nilai * tarifRetribusi).round();
     final diterima = nilai - retribusiNelayan;

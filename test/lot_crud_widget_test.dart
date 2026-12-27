@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -181,7 +181,76 @@ GoRouter _router({String initialLocation = '/lot-detail/1'}) => GoRouter(
     );
 
 void main() {
-  testWidgets('detail Siap menampilkan Ubah dan Hapus, dialog hapus menyebut aksi dan lot, batal tidak menghapus', (tester) async {
+  testWidgets('detail Siap menampilkan chip kode, estimasi, kartu kesiapan, dan satu aksi bawah tanpa teks keadaan lama', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final semantics = tester.ensureSemantics();
+    final repo = _FakeRepository();
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _scope(lot: _lotView(), repo: repo, child: MaterialApp.router(theme: AppTheme.build(), routerConfig: router)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('detail-kode-lot')), findsOneWidget);
+    expect(find.text('Lot #01'), findsOneWidget);
+    expect(find.bySemanticsLabel('Lot nomor 1'), findsOneWidget);
+    expect(find.text('Estimasi harga awal'), findsOneWidget);
+    expect(find.text('Rp2.000.000'), findsOneWidget, reason: 'Estimasi harus 100 kg dikali snapshot Rp20.000');
+    expect(find.byKey(const ValueKey('detail-estimasi-nilai')), findsOneWidget);
+
+    expect(find.byKey(const ValueKey('detail-kartu-siap')), findsOneWidget);
+    expect(find.text('Lelang belum dibuka'), findsOneWidget);
+    expect(find.text('Periksa berat dan harga awal.'), findsOneWidget);
+    expect(find.text('Riwayat muncul setelah dibuka.'), findsOneWidget);
+
+    expect(find.text('Belum ada'), findsNothing, reason: 'Hero kosong lama tidak boleh tampil pada fase Siap');
+    expect(find.text('Belum ada penawaran masuk.'), findsNothing);
+    expect(find.text('Belum ada penawaran.'), findsNothing);
+    expect(find.text('0 penawaran'), findsNothing);
+    expect(find.text('Riwayat penawaran'), findsNothing);
+    expect(find.text('Lot siap dilelang. Buka lelang agar penawaran dapat dicatat.'), findsNothing);
+    expect(find.text('TERTINGGI'), findsNothing);
+
+    expect(find.byKey(const ValueKey('detail-ubah-lot')), findsOneWidget);
+    expect(find.byKey(const ValueKey('detail-aksi-lainnya')), findsOneWidget);
+    expect(find.bySemanticsLabel('Ubah Lot'), findsOneWidget);
+    expect(find.bySemanticsLabel('Aksi lot lainnya'), findsOneWidget);
+    expect(find.text('Ubah Lot'), findsNothing, reason: 'Ubah Lot hanya tombol ikon header, bukan teks di lembar bawah');
+    expect(find.text('Hapus Lot'), findsNothing, reason: 'Hapus Lot hanya item menu overflow, bukan tombol di lembar bawah');
+
+    final buka = tester.getRect(find.byKey(const ValueKey('detail-buka-lelang')));
+    expect(buka.width, closeTo(390 - AppSpacing.tepiHalaman * 2 - 2, 0.01), reason: 'Buka Lelang harus selebar penuh');
+    expect(buka.height, greaterThanOrEqualTo(AppSizes.tinggiTombol));
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('detail Siap: tombol edit header membuka formulir Ubah Lot', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _scope(
+        lot: _lotView(),
+        repo: _FakeRepository(),
+        child: MaterialApp.router(theme: AppTheme.build(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('detail-ubah-lot')));
+    await tester.pumpAndSettle();
+    expect(find.text('Simpan Perubahan'), findsOneWidget);
+    expect(find.text('Ubah Lot'), findsOneWidget);
+  });
+
+  testWidgets('detail Siap: overflow membuka menu Hapus Lot lalu dialog, batal mempertahankan lot', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -194,8 +263,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('detail-ubah-lot')), findsOneWidget);
-    expect(find.byKey(const ValueKey('detail-hapus-lot')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('detail-aksi-lainnya')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hapus Lot'), findsOneWidget, reason: 'Menu overflow harus berisi item Hapus Lot');
     await tester.tap(find.byKey(const ValueKey('detail-hapus-lot')));
     await tester.pumpAndSettle();
     expect(find.text('Hapus Lot Tongkol 100 kg?'), findsOneWidget);
@@ -207,10 +277,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hapus Lot Tongkol 100 kg?'), findsNothing);
     expect(repo.hapusId, isNull);
-    expect(find.byKey(const ValueKey('detail-hapus-lot')), findsOneWidget);
+    expect(find.byKey(const ValueKey('detail-aksi-lainnya')), findsOneWidget);
+    expect(find.byKey(const ValueKey('detail-ubah-lot')), findsOneWidget);
   });
 
-  testWidgets('banner lot Siap tidak menyebut TERTINGGI sebelum ada penawaran', (tester) async {
+  testWidgets('detail Siap: tombol header dapat difokuskan dan diaktifkan dengan keyboard, menu kembali fokus sesudah Escape', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -221,13 +292,69 @@ void main() {
       _scope(
         lot: _lotView(),
         repo: _FakeRepository(),
+        child: MaterialApp.router(theme: AppTheme.build(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+
+    Finder gestureDari(String key) => find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(GestureDetector),
+        ).first;
+
+    final overflowGesture = gestureDari('detail-aksi-lainnya');
+    Focus.of(tester.element(overflowGesture)).requestFocus();
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(gestureDari('detail-aksi-lainnya'))).hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Hapus Lot'), findsOneWidget, reason: 'Enter pada overflow harus membuka menu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Hapus Lot'), findsNothing);
+    expect(
+      Focus.of(tester.element(gestureDari('detail-aksi-lainnya'))).hasFocus,
+      isTrue,
+      reason: 'Fokus harus kembali ke tombol overflow sesudah menu ditutup',
+    );
+
+    Focus.of(tester.element(gestureDari('detail-ubah-lot'))).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.text('Simpan Perubahan'), findsOneWidget, reason: 'Spasi pada tombol edit harus membuka formulir ubah');
+  });
+
+  testWidgets('fase Berlangsung tetap menampilkan TERTINGGI dan riwayat tanpa kartu kesiapan', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = _router();
+    addTearDown(router.dispose);
+    final now = DateTime(2026, 12, 27, 10);
+    await tester.pumpWidget(
+      _scope(
+        lot: _lotView(
+          status: LotStatus.lelangBerlangsung,
+          berakhirPada: now.add(const Duration(minutes: 5)),
+        ),
+        repo: _FakeRepository(),
+        bids: [
+          Penawaran(id: 1, lotId: 1, namaPembeli: 'Budi Santoso', hargaPerKg: 21000, createdAt: now),
+        ],
         child: _routerApp(router),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('TERTINGGI'), findsNothing);
-    expect(find.text('Belum ada'), findsOneWidget);
-    expect(find.text('Lelang belum dibuka.'), findsOneWidget);
+    expect(find.text('TERTINGGI'), findsOneWidget);
+    expect(find.text('Riwayat penawaran'), findsOneWidget);
+    expect(find.byKey(const ValueKey('detail-kartu-siap')), findsNothing);
+    expect(find.byKey(const ValueKey('detail-ubah-lot')), findsNothing);
+    expect(find.byKey(const ValueKey('detail-aksi-lainnya')), findsNothing);
+    expect(find.text('Estimasi harga awal'), findsNothing);
+    expect(find.text('Lot #01'), findsNothing);
   });
 
   testWidgets('banner pemenang memakai waktu buat penawaran pemenang dan fallback menyebut waktu tutup', (tester) async {
@@ -298,7 +425,7 @@ void main() {
     expect(find.text('Harga menang dari Haji Mahmud, ditutup pukul 09.45'), findsOneWidget);
   });
 
-  testWidgets('detail Siap 390dp memakai dua kolom Ubah dan Hapus di bawah Buka Lelang dengan jarak sp2', (tester) async {
+  testWidgets('detail Siap 390dp: tombol header 48dp di kanan judul dan Buka Lelang satu baris selebar halaman', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -314,22 +441,30 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final buka = tester.getRect(find.byKey(const ValueKey('detail-buka-lelang')));
+    final judul = tester.getRect(find.byKey(const ValueKey('detail-judul')));
     final ubah = tester.getRect(find.byKey(const ValueKey('detail-ubah-lot')));
-    final hapus = tester.getRect(find.byKey(const ValueKey('detail-hapus-lot')));
-    expect(ubah.top, closeTo(hapus.top, 0.01));
-    expect(hapus.left - ubah.right, closeTo(AppSpacing.sp2, 0.01));
-    expect(ubah.top - buka.bottom, closeTo(AppSpacing.sp2, 0.01));
-    expect(buka.width, closeTo(ubah.width + AppSpacing.sp2 + hapus.width, 0.01));
-    expect(buka.width, greaterThan(ubah.width));
+    final lainnya = tester.getRect(find.byKey(const ValueKey('detail-aksi-lainnya')));
+    expect(ubah.width, greaterThanOrEqualTo(AppSizes.sentuhMin));
     expect(ubah.height, greaterThanOrEqualTo(AppSizes.sentuhMin));
-    expect(hapus.height, greaterThanOrEqualTo(AppSizes.sentuhMin));
-    expect(buka.height, greaterThanOrEqualTo(AppSizes.sentuhMin));
+    expect(lainnya.width, greaterThanOrEqualTo(AppSizes.sentuhMin));
+    expect(lainnya.height, greaterThanOrEqualTo(AppSizes.sentuhMin));
+    expect(ubah.right, lessThanOrEqualTo(lainnya.left + 0.01));
+    expect(lainnya.right, closeTo(390 - AppSpacing.tepiHalaman, 0.01), reason: 'Overflow harus berhenti pada garis tepi halaman kanan');
+    expect(judul.right, lessThanOrEqualTo(ubah.left + 0.01), reason: 'Judul tidak boleh mendorong tombol header keluar');
+
+    final buka = tester.getRect(find.byKey(const ValueKey('detail-buka-lelang')));
+    // Lebar halaman dikurangi padding 20 dua sisi dan batas lembar 1px dua sisi.
+    expect(buka.width, closeTo(390 - AppSpacing.tepiHalaman * 2 - 2, 0.01));
+    expect(buka.left, closeTo(AppSpacing.tepiHalaman + 1, 0.01));
+    expect(buka.height, greaterThanOrEqualTo(AppSizes.tinggiTombol));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('detail Siap 320dp tetap dua kolom tanpa overflow', (tester) async {
-    tester.view.physicalSize = const Size(320, 1000);
+  testWidgets('detail Siap pada 320dp skala teks 200 persen tidak overflow dan permukaan preflight utuh', (tester) async {
+    // Tinggi viewport diperbesar khusus harness ini karena font uji Ahem
+    // membungkus teks jauh lebih tinggi daripada Roboto perangkat; lebar
+    // 320dp dan skala 200 persen adalah permukaan yang diuji.
+    tester.view.physicalSize = const Size(320, 1800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -339,71 +474,46 @@ void main() {
       _scope(
         lot: _lotView(),
         repo: _FakeRepository(),
-        child: _routerApp(router),
+        child: _routerApp(router, textScale: 2.0),
       ),
     );
     await tester.pumpAndSettle();
 
-    final buka = tester.getRect(find.byKey(const ValueKey('detail-buka-lelang')));
-    final ubah = tester.getRect(find.byKey(const ValueKey('detail-ubah-lot')));
-    final hapus = tester.getRect(find.byKey(const ValueKey('detail-hapus-lot')));
-    expect(ubah.top, closeTo(hapus.top, 0.01));
-    expect(hapus.left - ubah.right, closeTo(AppSpacing.sp2, 0.01));
-    expect(ubah.top - buka.bottom, closeTo(AppSpacing.sp2, 0.01));
-    expect(ubah.height, greaterThanOrEqualTo(AppSizes.sentuhMin));
-    expect(hapus.height, greaterThanOrEqualTo(AppSizes.sentuhMin));
-    expect(hapus.right, lessThanOrEqualTo(320 - AppSpacing.tepiHalaman + 0.01));
-    expect(tester.renderObject<RenderParagraph>(find.text('Ubah Lot')).didExceedMaxLines, isFalse);
-    expect(tester.renderObject<RenderParagraph>(find.text('Hapus Lot')).didExceedMaxLines, isFalse);
-    expect(tester.takeException(), isNull);
-  });
+    expect(tester.takeException(), isNull, reason: 'Tidak boleh ada overflow pada 320dp skala teks 200 persen');
 
-  testWidgets('aksi lot Siap pada lebar 320dp dan skala teks 200 persen menumpuk tanpa overflow', (tester) async {
-    tester.view.physicalSize = const Size(320, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
-          child: child!,
-        ),
-        home: Scaffold(
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.tepiHalaman),
-              child: Center(
-                child: LotSiapActions(
-                  busyMembuka: false,
-                  busyMenghapus: false,
-                  onBuka: () {},
-                  onUbah: () {},
-                  onHapus: () {},
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    final judul = tester.getRect(find.byKey(const ValueKey('detail-judul')));
+    final ubah = tester.getRect(find.byKey(const ValueKey('detail-ubah-lot')));
+    final lainnya = tester.getRect(find.byKey(const ValueKey('detail-aksi-lainnya')));
+    expect(ubah.width, greaterThanOrEqualTo(AppSizes.sentuhMin));
+    expect(lainnya.width, greaterThanOrEqualTo(AppSizes.sentuhMin));
+    expect(ubah.right, lessThanOrEqualTo(lainnya.left + 0.01));
+    expect(lainnya.right, lessThanOrEqualTo(320 - AppSpacing.tepiHalaman + 0.01), reason: 'Tombol header tidak boleh keluar layar');
+    expect(judul.right, lessThanOrEqualTo(ubah.left + 0.01), reason: 'Judul tidak boleh mendorong tombol header keluar');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('detail-judul'))).data, 'Tongkol');
+
+    expect(find.text('Lot #01'), findsOneWidget);
+    final chip = tester.getRect(find.byKey(const ValueKey('detail-kode-lot')));
+    expect(chip.left, greaterThanOrEqualTo(AppSpacing.tepiHalaman - 0.01));
+    expect(chip.right, lessThanOrEqualTo(320 - AppSpacing.tepiHalaman + 0.01));
+
+    expect(find.text('Estimasi harga awal'), findsOneWidget);
+    expect(find.text('Rp2.000.000'), findsOneWidget, reason: 'Nominal estimasi harus tampil penuh tanpa ellipsis');
+    final kartuRingkasan = tester.getRect(
+      find.ancestor(of: find.byKey(const ValueKey('detail-estimasi-nilai')), matching: find.byType(AppCard)).first,
     );
-    await tester.pumpAndSettle();
+    final estimasi = tester.getRect(find.byKey(const ValueKey('detail-estimasi-nilai')));
+    expect(estimasi.left, greaterThanOrEqualTo(kartuRingkasan.left - 0.01));
+    expect(estimasi.right, lessThanOrEqualTo(kartuRingkasan.right + 0.01), reason: 'Nominal estimasi harus berada di dalam kartu ringkasan');
+
+    expect(find.text('Lelang belum dibuka'), findsOneWidget);
+    expect(find.text('Periksa berat dan harga awal.'), findsOneWidget);
+    expect(find.text('Riwayat muncul setelah dibuka.'), findsOneWidget);
 
     final buka = tester.getRect(find.byKey(const ValueKey('detail-buka-lelang')));
-    final ubah = tester.getRect(find.byKey(const ValueKey('detail-ubah-lot')));
-    final hapus = tester.getRect(find.byKey(const ValueKey('detail-hapus-lot')));
-    expect(ubah.top, greaterThan(buka.bottom));
-    expect(hapus.top, greaterThan(ubah.bottom));
-    expect(ubah.top - buka.bottom, closeTo(AppSpacing.sp2, 0.01));
-    expect(hapus.top - ubah.bottom, closeTo(AppSpacing.sp2, 0.01));
-    expect(ubah.width, closeTo(buka.width, 0.01));
-    expect(hapus.width, closeTo(buka.width, 0.01));
-    expect(ubah.height, greaterThanOrEqualTo(AppSizes.sentuhMin));
-    expect(hapus.height, greaterThanOrEqualTo(AppSizes.sentuhMin));
-    expect(tester.renderObject<RenderParagraph>(find.text('Ubah Lot')).didExceedMaxLines, isFalse);
-    expect(tester.renderObject<RenderParagraph>(find.text('Hapus Lot')).didExceedMaxLines, isFalse);
-    expect(tester.takeException(), isNull);
+    expect(buka.width, closeTo(320 - AppSpacing.tepiHalaman * 2 - 2, 0.01), reason: 'Buka Lelang harus satu baris selebar halaman');
+    expect(buka.height, greaterThanOrEqualTo(AppSizes.tinggiTombol));
+    expect(find.text('Ubah Lot'), findsNothing);
+    expect(find.text('Hapus Lot'), findsNothing);
   });
 
   testWidgets('dialog hapus lot Siap pada 320dp tetap terbaca dan tombolnya dapat diketuk', (tester) async {
@@ -421,7 +531,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('detail-hapus-lot')));
+    await tester.tap(find.byKey(const ValueKey('detail-aksi-lainnya')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('detail-hapus-lot')));
     await tester.pumpAndSettle();
     expect(find.text('Hapus Lot Tongkol 100 kg?'), findsOneWidget);
@@ -446,6 +557,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('detail-aksi-lainnya')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('detail-hapus-lot')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('dialog-hapus-lot')));
@@ -474,6 +587,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('detail-ubah-lot')), findsNothing, reason: 'Ubah tidak boleh muncul untuk ${status.label}');
+      expect(find.byKey(const ValueKey('detail-aksi-lainnya')), findsNothing, reason: 'Overflow tidak boleh muncul untuk ${status.label}');
       expect(find.byKey(const ValueKey('detail-hapus-lot')), findsNothing, reason: 'Hapus tidak boleh muncul untuk ${status.label}');
       await tester.pumpWidget(const SizedBox.shrink());
     }

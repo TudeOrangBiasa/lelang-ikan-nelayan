@@ -70,6 +70,19 @@ void main() {
       expect(LelangRules.ambangPeringatan, const Duration(seconds: 60));
     });
 
+    test('nilai dari berat dan harga per kg memakai pembulatan rupiah yang sama dengan nilai lelang', () {
+      expect(LelangRules.nilaiDariBeratDanHargaPerKg(beratKg: 100, hargaPerKg: 20000), 2000000);
+      expect(LelangRules.nilaiDariBeratDanHargaPerKg(beratKg: 12.5, hargaPerKg: 18000), 225000);
+      expect(LelangRules.nilaiDariBeratDanHargaPerKg(beratKg: 3.3, hargaPerKg: 16667), 55001);
+      expect(LelangRules.nilaiDariBeratDanHargaPerKg(beratKg: 91.453, hargaPerKg: 24000), 2194872);
+      final hasil = LelangRules.hitungHasil(hargaMenangPerKg: 16667, beratKg: 3.3);
+      expect(
+        LelangRules.nilaiDariBeratDanHargaPerKg(beratKg: 3.3, hargaPerKg: 16667),
+        hasil.nilaiLelang,
+        reason: 'Estimasi awal dan nilai lelang harus satu sumber hitung',
+      );
+    });
+
     test('sisa waktu positif, tepat pada batas berakhir, dan sesudah berakhir', () {
       final batas = DateTime(2026, 12, 27, 10, 10);
       final sebelum = DateTime(2026, 12, 27, 10, 9, 30);

@@ -404,6 +404,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
     final tampilLabelHero = (status == LotStatus.lelangBerlangsung && tertinggi != null) ||
         ((status == LotStatus.menungguBayar || status == LotStatus.lunas) && hasil != null);
 
+    final headerNonaktif = _opening || _menghapus;
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.tepiHalaman,
@@ -426,11 +427,31 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
               child: Text(
                 view.jenis.nama,
                 key: const ValueKey('detail-judul'),
-                softWrap: true,
+                maxLines: status == LotStatus.siapLelang ? 1 : null,
+                overflow: status == LotStatus.siapLelang ? TextOverflow.ellipsis : TextOverflow.visible,
+                softWrap: status == LotStatus.siapLelang ? false : true,
                 style: AppTextStyles.judulBesar.copyWith(height: 1),
               ),
             ),
           ),
+          if (status == LotStatus.siapLelang) ...[
+            const SizedBox(width: AppSpacing.sp2),
+            _HeaderIconButton(
+              key: const ValueKey('detail-ubah-lot'),
+              semanticLabel: 'Ubah Lot',
+              icon: Icons.edit_outlined,
+              enabled: !headerNonaktif,
+              onTap: _ubahLot,
+            ),
+            const SizedBox(width: AppSpacing.sp1),
+            _HeaderOverflowButton(
+              key: const ValueKey('detail-aksi-lainnya'),
+              enabled: !headerNonaktif,
+              onSelected: (value) {
+                if (value == 'hapus') _hapusLot();
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -444,6 +465,35 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             StatusChip(key: const ValueKey('detail-status'), status: status),
+            if (status == LotStatus.siapLelang)
+              Semantics(
+                label: 'Lot nomor ${lot.id ?? 0}',
+                child: ExcludeSemantics(
+                  child: Container(
+                    key: const ValueKey('detail-kode-lot'),
+                    constraints: const BoxConstraints(minHeight: 28),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sp3),
+                    decoration: BoxDecoration(
+                      color: AppColors.permukaanRaised,
+                      borderRadius: BorderRadius.circular(AppSizes.radiusPil),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Lot #${(lot.id ?? 0).toString().padLeft(2, '0')}',
+                          style: const TextStyle(
+                            fontSize: AppFontSizes.keterangan,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.teksIsi,
+                            height: 1.1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             if (status == LotStatus.lelangBerlangsung && lot.berakhirPada != null)
               LelangCountdown(
                 key: const ValueKey('detail-countdown'),
@@ -458,85 +508,108 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sp1),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _MetaLine(
-                            icon: Icons.person_outline_rounded,
-                            text: view.nelayan.nama,
-                            strong: true,
-                          ),
-                          const SizedBox(height: AppSpacing.sp1),
-                          _MetaLine(
-                            icon: Icons.directions_boat_outlined,
-                            text: view.kapal?.nama ?? 'Tanpa kapal terdaftar',
-                            strong: true,
-                          ),
-                        ],
-                      ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const metaStyle = TextStyle(
+                    fontSize: AppFontSizes.keterangan,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.teksIsi,
+                    height: 1.25,
+                  );
+                  const beratStyle = TextStyle(
+                    fontSize: AppFontSizes.heroKecil,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.7,
+                    height: 1,
+                    color: AppColors.teksUtama,
+                    fontFeatures: AppTextStyles.tabular,
+                  );
+                  const kgStyle = TextStyle(
+                    fontSize: AppFontSizes.label,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.teksSekunder,
+                    height: 1.2,
+                  );
+                  const hargaLabelStyle = TextStyle(
+                    fontSize: AppFontSizes.keterangan,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.teksSekunder,
+                    height: 1.2,
+                  );
+                  const hargaValueStyle = TextStyle(
+                    fontSize: AppFontSizes.label,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.teksIsi,
+                    height: 1.25,
+                    fontFeatures: AppTextStyles.tabular,
+                  );
+                  final hargaText = '${formatRupiah(lot.hargaAwalPerKgSnapshot)} per kg';
+                  var lebarKanan = lebarTeksTerukur(context, 'Harga awal', hargaLabelStyle);
+                  final lebarBerat = lebarTeksTerukur(context, formatBerat(lot.beratKg), beratStyle) +
+                      AppSpacing.sp1 +
+                      lebarTeksTerukur(context, 'kg', kgStyle);
+                  if (lebarBerat > lebarKanan) lebarKanan = lebarBerat;
+                  final lebarHarga = lebarTeksTerukur(context, hargaText, hargaValueStyle);
+                  if (lebarHarga > lebarKanan) lebarKanan = lebarHarga;
+                  var lebarKiriMin = 0.0;
+                  for (final nama in [view.nelayan.nama, view.kapal?.nama ?? 'Tanpa kapal terdaftar']) {
+                    for (final kata in nama.trim().split(RegExp(r'\s+'))) {
+                      if (kata.isEmpty) continue;
+                      final lebarKata = lebarTeksTerukur(context, kata, metaStyle);
+                      if (lebarKata > lebarKiriMin) lebarKiriMin = lebarKata;
+                    }
+                  }
+                  final muatSejajar =
+                      !constraints.hasBoundedWidth || lebarKiriMin + AppSpacing.sp2 + lebarKanan <= constraints.maxWidth;
+                  final metaKiri = Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sp1),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _MetaLine(icon: Icons.person_outline_rounded, text: view.nelayan.nama, strong: true),
+                        const SizedBox(height: AppSpacing.sp1),
+                        _MetaLine(
+                          icon: Icons.directions_boat_outlined,
+                          text: view.kapal?.nama ?? 'Tanpa kapal terdaftar',
+                          strong: true,
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.sp2),
-                  Column(
+                  );
+                  final kolomKanan = Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Text(
-                            formatBerat(lot.beratKg),
-                            style: const TextStyle(
-                              fontSize: AppFontSizes.heroKecil,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.7,
-                              height: 1,
-                              color: AppColors.teksUtama,
-                              fontFeatures: AppTextStyles.tabular,
-                            ),
-                          ),
+                          Text(formatBerat(lot.beratKg), style: beratStyle),
                           const SizedBox(width: AppSpacing.sp1),
-                          const Text(
-                            'kg',
-                            style: TextStyle(
-                              fontSize: AppFontSizes.label,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.teksSekunder,
-                              height: 1.2,
-                            ),
-                          ),
+                          const Text('kg', style: kgStyle),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sp1),
-                      const Text(
-                        'Harga awal',
-                        style: TextStyle(
-                          fontSize: AppFontSizes.keterangan,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.teksSekunder,
-                          height: 1.2,
-                        ),
-                      ),
-                      Text(
-                        '${formatRupiah(lot.hargaAwalPerKgSnapshot)} per kg',
-                        style: const TextStyle(
-                          fontSize: AppFontSizes.label,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.teksIsi,
-                          height: 1.25,
-                          fontFeatures: AppTextStyles.tabular,
-                        ),
-                      ),
+                      const Text('Harga awal', style: hargaLabelStyle),
+                      Text(hargaText, style: hargaValueStyle),
                     ],
-                  ),
-                ],
+                  );
+                  if (muatSejajar) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [Expanded(child: metaKiri), const SizedBox(width: AppSpacing.sp2), kolomKanan],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      metaKiri,
+                      const SizedBox(height: AppSpacing.sp2),
+                      Align(alignment: Alignment.centerRight, child: kolomKanan),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: AppSpacing.sp2),
               _MetaLine(
@@ -544,10 +617,94 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
                 text: 'Tanggal tangkap ${formatTanggalPendek(lot.tanggalTangkap)}',
                 strong: false,
               ),
+              if (status == LotStatus.siapLelang) ...[
+                const SizedBox(height: AppSpacing.sp3),
+                const Divider(height: 1, thickness: 1, color: AppColors.pemisah),
+                const SizedBox(height: AppSpacing.sp3),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const labelStyle = TextStyle(
+                      fontSize: AppFontSizes.label,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.teksSekunder,
+                      height: 1.3,
+                    );
+                    final valueStyle = AppTextStyles.nominal.copyWith(color: AppColors.biruTeks);
+                    final estimasi = LelangRules.nilaiDariBeratDanHargaPerKg(
+                      beratKg: lot.beratKg,
+                      hargaPerKg: lot.hargaAwalPerKgSnapshot,
+                    );
+                    final valueText = formatRupiah(estimasi);
+                    final muatSejajar = !constraints.hasBoundedWidth ||
+                        lebarTeksTerukur(context, 'Estimasi harga awal', labelStyle) +
+                                AppSpacing.sp2 +
+                                lebarTeksTerukur(context, valueText, valueStyle) <=
+                            constraints.maxWidth;
+                    if (muatSejajar) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          const Expanded(child: Text('Estimasi harga awal', style: labelStyle)),
+                          const SizedBox(width: AppSpacing.sp2),
+                          Text(valueText, key: const ValueKey('detail-estimasi-nilai'), style: valueStyle),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('Estimasi harga awal', style: labelStyle),
+                        const SizedBox(height: AppSpacing.sp1),
+                        Text(
+                          valueText,
+                          key: const ValueKey('detail-estimasi-nilai'),
+                          textAlign: TextAlign.right,
+                          style: valueStyle,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
             ],
           ),
         ),
       ],
+    );
+
+    final kartuSiap = AppCard(
+      key: const ValueKey('detail-kartu-siap'),
+      color: AppColors.statusSiapBg,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.insetKartu, vertical: AppSpacing.sp4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Lelang belum dibuka',
+            style: AppTextStyles.judulKartu.copyWith(color: AppColors.statusSiapTeks),
+          ),
+          const SizedBox(height: AppSpacing.sp1),
+          const Text(
+            'Periksa berat dan harga awal.',
+            style: TextStyle(
+              fontSize: AppFontSizes.keterangan,
+              fontWeight: FontWeight.w500,
+              color: AppColors.teksIsi,
+              height: 1.3,
+            ),
+          ),
+          const Text(
+            'Riwayat muncul setelah dibuka.',
+            style: TextStyle(
+              fontSize: AppFontSizes.keterangan,
+              fontWeight: FontWeight.w500,
+              color: AppColors.teksIsi,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
     );
 
     final heroCard = AppCard(
@@ -629,7 +786,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!keyboardOpen) ...[ringkasan, const SizedBox(height: AppSpacing.sp3)],
-            heroCard,
+            if (status == LotStatus.siapLelang) kartuSiap else heroCard,
           ],
         ),
       ),
@@ -644,12 +801,14 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
           AppSpacing.tepiHalaman,
           AppSpacing.sp1,
         ),
-        child: SelectionArea(
-          child: _HistoryCard(
-            penawaran: bids,
-            highestId: highestId,
-          ),
-        ),
+        child: status == LotStatus.siapLelang
+            ? const SizedBox.shrink()
+            : SelectionArea(
+                child: _HistoryCard(
+                  penawaran: bids,
+                  highestId: highestId,
+                ),
+              ),
       ),
     );
 
@@ -917,12 +1076,13 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
   }
 
   Widget _buildAksiSiap(BuildContext context) {
-    return LotSiapActions(
-      busyMembuka: _opening,
-      busyMenghapus: _menghapus,
-      onBuka: _buka,
-      onUbah: _ubahLot,
-      onHapus: _hapusLot,
+    // Fase Siap hanya punya satu aksi bawah: membuka lelang. Ubah dan hapus
+    // tinggal di header sebagai aksi data lot.
+    return PrimaryButton(
+      key: const ValueKey('detail-buka-lelang'),
+      label: 'Buka Lelang',
+      busy: _opening,
+      onPressed: (_opening || _menghapus) ? null : _buka,
     );
   }
 
@@ -991,107 +1151,147 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
   }
 }
 
-/// Aksi lot berstatus Siap Lelang. Buka Lelang tetap aksi utama penuh di atas;
-/// Ubah dan Hapus menjadi dua kolom saat label muat dan menumpuk saat skala teks besar.
-class LotSiapActions extends StatelessWidget {
-  const LotSiapActions({
+/// Tombol ikon lingkaran header dengan resep yang sama seperti tombol
+/// kembali: permukaan putih, batas hairline, target 48dp, umpan balik tekan
+/// dan cincin fokus dari PressableScale.
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
     super.key,
-    required this.busyMembuka,
-    required this.busyMenghapus,
-    required this.onBuka,
-    required this.onUbah,
-    required this.onHapus,
+    required this.semanticLabel,
+    required this.icon,
+    required this.enabled,
+    required this.onTap,
   });
 
-  final bool busyMembuka;
-  final bool busyMenghapus;
-  final VoidCallback onBuka;
-  final VoidCallback onUbah;
-  final VoidCallback onHapus;
+  final String semanticLabel;
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final nonaktif = busyMembuka || busyMenghapus;
-    // Aksi sekunder memakai resep tombol outline bersama dengan ukuran label
-    // yang sama seperti Tutup Lelang, bukan resep tombol sekali pakai layar ini.
-    final ubah = OutlineBlueButton(
-      key: const ValueKey('detail-ubah-lot'),
-      label: 'Ubah Lot',
-      fontSize: AppFontSizes.label,
-      padding: EdgeInsets.zero,
-      onPressed: nonaktif ? null : onUbah,
-    );
-    final hapus = DangerOutlineButton(
-      key: const ValueKey('detail-hapus-lot'),
-      label: 'Hapus Lot',
-      fontSize: AppFontSizes.label,
-      padding: EdgeInsets.zero,
-      onPressed: nonaktif ? null : onHapus,
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Lot siap dilelang. Buka lelang agar penawaran dapat dicatat.',
-          style: TextStyle(
-            fontSize: AppFontSizes.keterangan,
-            fontWeight: FontWeight.w400,
-            color: AppColors.teksSekunder,
-            height: 1.35,
+    return PressableScale(
+      semanticLabel: semanticLabel,
+      pressedScale: 0.96,
+      enabled: enabled,
+      onTap: enabled ? onTap : null,
+      child: SizedBox(
+        width: AppSizes.sentuhMin,
+        height: AppSizes.sentuhMin,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.kartu,
+            shape: BoxShape.circle,
+            border: Border.fromBorderSide(
+              BorderSide(color: enabled ? AppColors.teksTersier : AppColors.pemisah, width: 1),
+            ),
+          ),
+          child: Center(
+            child: Icon(icon, size: 20, color: enabled ? AppColors.teksUtama : AppColors.teksSekunder),
           ),
         ),
-        const SizedBox(height: AppSpacing.sp3),
-        PrimaryButton(
-          key: const ValueKey('detail-buka-lelang'),
-          label: 'Buka Lelang',
-          busy: busyMembuka,
-          onPressed: nonaktif ? null : onBuka,
-        ),
-        const SizedBox(height: AppSpacing.sp2),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final textScaler = MediaQuery.textScalerOf(context);
-            final labelStyle = const TextStyle(
-              fontSize: AppFontSizes.label,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.2,
-              height: 1.2,
-            );
-            double lebarLabel(String text) {
-              final painter = TextPainter(
-                text: TextSpan(text: text, style: labelStyle),
-                textDirection: Directionality.of(context),
-                textScaler: textScaler,
-                maxLines: 1,
-              )..layout();
-              return painter.width;
-            }
+      ),
+    );
+  }
+}
 
-            final lebarUbah = lebarLabel('Ubah Lot');
-            final lebarHapus = lebarLabel('Hapus Lot');
-            final lebarTerpanjang = lebarUbah > lebarHapus ? lebarUbah : lebarHapus;
-            final ruangLabel = (constraints.maxWidth - AppSpacing.sp2) / 2 - AppSpacing.sp1;
-            if (ruangLabel < lebarTerpanjang) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ubah,
-                  const SizedBox(height: AppSpacing.sp2),
-                  hapus,
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: ubah),
-                const SizedBox(width: AppSpacing.sp2),
-                Expanded(child: hapus),
-              ],
-            );
-          },
+/// Tombol overflow vertikal header. Pemicunya memakai PressableScale yang
+/// sama seperti tombol edit, lalu membuka menu popup platform lewat
+/// showMenu. Fokus dikembalikan ke pemicu sesudah menu ditutup.
+class _HeaderOverflowButton extends StatefulWidget {
+  const _HeaderOverflowButton({
+    super.key,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final bool enabled;
+  final ValueChanged<String> onSelected;
+
+  @override
+  State<_HeaderOverflowButton> createState() => _HeaderOverflowButtonState();
+}
+
+class _HeaderOverflowButtonState extends State<_HeaderOverflowButton> {
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openMenu() async {
+    if (!widget.enabled) return;
+    final box = context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(box.localToGlobal(Offset.zero), box.localToGlobal(box.size.bottomRight(Offset.zero))),
+      Offset.zero & overlay.size,
+    );
+    final selected = await showMenu<String>(
+      context: context,
+      position: position,
+      color: AppColors.kartu,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusField),
+        side: const BorderSide(color: AppColors.pemisah, width: 1),
+      ),
+      items: [
+        PopupMenuItem<String>(
+          value: 'hapus',
+          key: const ValueKey('detail-hapus-lot'),
+          child: Row(
+            children: [
+              const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.statusTidakTeks),
+              const SizedBox(width: AppSpacing.sp2),
+              Text(
+                'Hapus Lot',
+                style: TextStyle(
+                  fontSize: AppFontSizes.label,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.statusTidakTeks,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
+    );
+    if (!mounted) return;
+    _focusNode.requestFocus();
+    if (selected != null) widget.onSelected(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PressableScale(
+      semanticLabel: 'Aksi lot lainnya',
+      pressedScale: 0.96,
+      enabled: widget.enabled,
+      focusNode: _focusNode,
+      onTap: widget.enabled ? _openMenu : null,
+      child: SizedBox(
+        width: AppSizes.sentuhMin,
+        height: AppSizes.sentuhMin,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.kartu,
+            shape: BoxShape.circle,
+            border: Border.fromBorderSide(
+              BorderSide(color: widget.enabled ? AppColors.teksTersier : AppColors.pemisah, width: 1),
+            ),
+          ),
+          child: Center(
+            child: Icon(
+              Icons.more_vert_rounded,
+              size: 20,
+              color: widget.enabled ? AppColors.teksUtama : AppColors.teksSekunder,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

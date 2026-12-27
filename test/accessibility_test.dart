@@ -1600,59 +1600,6 @@ void main() {
     }
   });
 
-  testWidgets('konsistensi: Ubah Lot dan Hapus Lot memakai resep tombol outline bersama dengan umpan balik tekan pointer-down', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(),
-        home: Scaffold(
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.tepiHalaman),
-              child: LotSiapActions(
-                busyMembuka: false,
-                busyMenghapus: false,
-                onBuka: () {},
-                onUbah: () {},
-                onHapus: () {},
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    Color warnaLatar(String key) {
-      final container = tester.widget<AnimatedContainer>(
-        find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(AnimatedContainer)),
-      );
-      final decoration = container.decoration as BoxDecoration;
-      return decoration.color!;
-    }
-
-    expect(warnaLatar('detail-ubah-lot'), AppColors.kartu);
-    expect(warnaLatar('detail-hapus-lot'), AppColors.kartu);
-
-    final gestureUbah = await tester.createGesture();
-    await gestureUbah.down(tester.getCenter(find.byKey(const ValueKey('detail-ubah-lot'))));
-    await tester.pump();
-    expect(warnaLatar('detail-ubah-lot'), AppColors.biruMuda, reason: 'Ubah Lot harus merespons pada pointer-down');
-    await gestureUbah.up();
-    await tester.pumpAndSettle();
-
-    final gestureHapus = await tester.createGesture();
-    await gestureHapus.down(tester.getCenter(find.byKey(const ValueKey('detail-hapus-lot'))));
-    await tester.pump();
-    expect(warnaLatar('detail-hapus-lot'), const Color(0x14FF3B30), reason: 'Hapus Lot harus merespons pada pointer-down');
-    await gestureHapus.up();
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('konsistensi: OutlineBlueButton pada lebar sempit dan skala teks 200 persen tidak overflow', (tester) async {
     tester.view.physicalSize = const Size(200, 400);
     tester.view.devicePixelRatio = 1.0;
