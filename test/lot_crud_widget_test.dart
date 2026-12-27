@@ -268,17 +268,58 @@ void main() {
     expect(find.text('Hapus Lot'), findsOneWidget, reason: 'Menu overflow harus berisi item Hapus Lot');
     await tester.tap(find.byKey(const ValueKey('detail-hapus-lot')));
     await tester.pumpAndSettle();
-    expect(find.text('Hapus Lot Tongkol 100 kg?'), findsOneWidget);
+    expect(find.text('Lot #01'), findsOneWidget, reason: 'Chip kode lot pada header harus tampil sebelum dialog dibuka');
+    expect(find.text('Hapus Lot #01 (Tongkol, 100 kg)'), findsOneWidget, reason: 'Judul dialog harus memakai kode lot yang sama dengan chip pada header layar yang sama');
     expect(find.textContaining('berstatus Siap Lelang dan belum memiliki penawaran'), findsOneWidget);
     expect(find.byKey(const ValueKey('dialog-hapus-lot')), findsOneWidget);
     expect(find.byKey(const ValueKey('dialog-hapus-lot-batal')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('dialog-hapus-lot-batal')));
     await tester.pumpAndSettle();
-    expect(find.text('Hapus Lot Tongkol 100 kg?'), findsNothing);
+    expect(find.text('Hapus Lot #01 (Tongkol, 100 kg)'), findsNothing);
     expect(repo.hapusId, isNull);
     expect(find.byKey(const ValueKey('detail-aksi-lainnya')), findsOneWidget);
     expect(find.byKey(const ValueKey('detail-ubah-lot')), findsOneWidget);
+  });
+
+  testWidgets('detail Siap: menu overflow berjarak 4 sampai 8dp di bawah tombol pemicu tanpa menutup tombol header dan judul', (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final width in [320.0, 390.0, 393.0]) {
+      tester.view.physicalSize = Size(width, 844);
+      final router = _router();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        _scope(
+          lot: _lotView(),
+          repo: _FakeRepository(),
+          child: _routerApp(router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final trigger = tester.getRect(find.byKey(const ValueKey('detail-aksi-lainnya')));
+      final edit = tester.getRect(find.byKey(const ValueKey('detail-ubah-lot')));
+      final judul = tester.getRect(find.byKey(const ValueKey('detail-judul')));
+      await tester.tap(find.byKey(const ValueKey('detail-aksi-lainnya')));
+      await tester.pumpAndSettle();
+      expect(find.text('Hapus Lot'), findsOneWidget, reason: 'Menu overflow harus terbuka pada lebar $width');
+      final menu = tester.getRect(
+        find.ancestor(of: find.byKey(const ValueKey('detail-hapus-lot')), matching: find.byType(Material)).first,
+      );
+      final gap = menu.top - trigger.bottom;
+      expect(gap, inInclusiveRange(4, 8), reason: 'Celah tepi bawah tombol overflow ke tepi atas menu harus 4 sampai 8dp pada lebar $width; menu=$menu trigger=$trigger');
+      expect(menu.overlaps(trigger), isFalse, reason: 'Menu tidak boleh menimpa tombol overflow pada lebar $width');
+      expect(menu.overlaps(edit), isFalse, reason: 'Menu tidak boleh menimpa tombol edit pada lebar $width');
+      expect(menu.top, greaterThanOrEqualTo(judul.bottom - 0.01), reason: 'Menu tidak boleh menutup baris judul pada lebar $width');
+      expect(menu.right, closeTo(trigger.right, 1.0), reason: 'Menu harus sejajar kanan terhadap tombol pemicu pada lebar $width');
+      expect(menu.left, greaterThanOrEqualTo(-0.01));
+      expect(menu.right, lessThanOrEqualTo(width - 8 + 0.01), reason: 'Menu harus di dalam batas layar pada lebar $width');
+      expect(tester.takeException(), isNull);
+      await tester.tapAt(const Offset(10, 700));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('detail Siap: tombol header dapat difokuskan dan diaktifkan dengan keyboard, menu kembali fokus sesudah Escape', (tester) async {
@@ -535,7 +576,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('detail-hapus-lot')));
     await tester.pumpAndSettle();
-    expect(find.text('Hapus Lot Tongkol 100 kg?'), findsOneWidget);
+    expect(find.text('Lot #01'), findsOneWidget, reason: 'Chip kode lot pada header harus tampil sebelum dialog dibuka');
+    expect(find.text('Hapus Lot #01 (Tongkol, 100 kg)'), findsOneWidget, reason: 'Judul dialog harus memakai kode lot yang sama dengan chip pada header layar yang sama');
     expect(find.textContaining('berstatus Siap Lelang'), findsOneWidget);
     expect(find.byKey(const ValueKey('dialog-hapus-lot')), findsOneWidget);
     expect(find.byKey(const ValueKey('dialog-hapus-lot-batal')), findsOneWidget);

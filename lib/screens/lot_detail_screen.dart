@@ -15,6 +15,8 @@ import '../widgets/overlays.dart';
 import '../widgets/ui.dart';
 import 'route_error_screen.dart';
 
+String formatKodeLot(int? id) => 'Lot #${(id ?? 0).toString().padLeft(2, '0')}';
+
 class LotDetailScreen extends ConsumerWidget {
   const LotDetailScreen({super.key, required this.rawId});
 
@@ -321,7 +323,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
     final namaLot = '${widget.view.jenis.nama} ${formatBeratKg(lot.beratKg)}';
     final yakin = await showConfirmDialog(
       context,
-      title: 'Hapus Lot $namaLot?',
+      title: 'Hapus ${formatKodeLot(lot.id)} (${widget.view.jenis.nama}, ${formatBeratKg(lot.beratKg)})',
       message: dialogText(
         'Lot $namaLot berstatus Siap Lelang dan belum memiliki penawaran. '
         'Menghapus lot akan menghilangkan data lot ini secara permanen.',
@@ -481,7 +483,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'Lot #${(lot.id ?? 0).toString().padLeft(2, '0')}',
+                          formatKodeLot(lot.id),
                           style: const TextStyle(
                             fontSize: AppFontSizes.keterangan,
                             fontWeight: FontWeight.w600,
@@ -1225,10 +1227,14 @@ class _HeaderOverflowButtonState extends State<_HeaderOverflowButton> {
     if (!widget.enabled) return;
     final box = context.findRenderObject() as RenderBox;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final position = RelativeRect.fromRect(
-      Rect.fromPoints(box.localToGlobal(Offset.zero), box.localToGlobal(box.size.bottomRight(Offset.zero))),
-      Offset.zero & overlay.size,
-    );
+    // showMenu menaruh tepi atas menu di tepi atas rect jangkar, jadi rect
+    // digeser ke bawah tombol pemicu ditambah celah 6dp.
+    const celahMenu = 6.0;
+    final jangkar = Rect.fromPoints(
+      box.localToGlobal(Offset.zero),
+      box.localToGlobal(box.size.bottomRight(Offset.zero)),
+    ).shift(Offset(0, box.size.height + celahMenu));
+    final position = RelativeRect.fromRect(jangkar, Offset.zero & overlay.size);
     final selected = await showMenu<String>(
       context: context,
       position: position,
