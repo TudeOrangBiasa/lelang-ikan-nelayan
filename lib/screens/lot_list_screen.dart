@@ -8,10 +8,14 @@ import '../models/models.dart';
 import '../providers/providers.dart';
 import '../theme/tokens.dart';
 import '../utils/formatters.dart';
+import '../widgets/lelang_countdown.dart';
 import '../widgets/ui.dart';
 
 class LotListScreen extends ConsumerStatefulWidget {
-  const LotListScreen({super.key});
+  const LotListScreen({super.key, this.pesan});
+
+  /// Pesan keberhasilan singkat sesudah ubah atau hapus lot.
+  final String? pesan;
 
   @override
   ConsumerState<LotListScreen> createState() => _LotListScreenState();
@@ -44,54 +48,74 @@ class _LotListScreenState extends ConsumerState<LotListScreen> {
       backgroundColor: AppColors.latar,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.tepiHalaman,
-                0,
-                AppSpacing.tepiHalaman,
-                AppSpacing.sp1,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Lelang Ikan TPI', style: AppTextStyles.judulBesar),
-                  const SizedBox(height: 2),
-                  Text(
-                    formatTanggalPanjang(now),
-                    key: const ValueKey('lot-list-tanggal'),
-                    style: const TextStyle(
-                      fontSize: AppFontSizes.keterangan,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.teksSekunder,
-                      height: 1.2,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.tepiHalaman,
+                    0,
+                    AppSpacing.tepiHalaman,
+                    AppSpacing.sp1,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Lelang Ikan TPI', style: AppTextStyles.judulBesar),
+                      const SizedBox(height: 2),
+                      Text(
+                        formatTanggalPanjang(now),
+                        key: const ValueKey('lot-list-tanggal'),
+                        style: const TextStyle(
+                          fontSize: AppFontSizes.keterangan,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.teksSekunder,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.pesan != null && widget.pesan!.trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.tepiHalaman,
+                      0,
+                      AppSpacing.tepiHalaman,
+                      AppSpacing.sp2,
+                    ),
+                    child: _PesanSukses(text: widget.pesan!.trim()),
+                  ),
+                Expanded(
+                  child: lotAsync.when(
+                    loading: () => const LoadingView(label: 'Memuat daftar lot...'),
+                    error: (error, _) => SingleChildScrollView(
+                      padding: const EdgeInsets.all(AppSpacing.tepiHalaman),
+                      child: ErrorView(
+                        error: error,
+                        onRetry: () => ref.invalidate(lotListProvider),
+                      ),
+                    ),
+                    data: (lots) => _LotListContent(
+                      lots: lots,
+                      query: _query,
+                      filter: _filter,
+                      searchController: _searchController,
+                      onFilterChanged: (value) => setState(() => _filter = value),
+                      onKedaluwarsa: () => ref.read(dataRevisionProvider.notifier).bump(),
                     ),
                   ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: lotAsync.when(
-                loading: () => const LoadingView(label: 'Memuat daftar lot...'),
-                error: (error, _) => SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.tepiHalaman),
-                  child: ErrorView(
-                    error: error,
-                    onRetry: () => ref.invalidate(lotListProvider),
-                  ),
                 ),
-                data: (lots) => _LotListContent(
-                  lots: lots,
-                  query: _query,
-                  filter: _filter,
-                  searchController: _searchController,
-                  onFilterChanged: (value) => setState(() => _filter = value),
-                ),
-              ),
+              ],
             ),
-            _CatatLotDock(onTap: () => context.push('/lot-form')),
+            Positioned(
+              right: AppSpacing.tepiHalaman,
+              bottom: _CatatLotFab.jarakBawah,
+              child: _CatatLotFab(onTap: () => context.push('/lot-form')),
+            ),
           ],
         ),
       ),
@@ -107,6 +131,7 @@ class _LotListContent extends StatelessWidget {
     required this.filter,
     required this.searchController,
     required this.onFilterChanged,
+    required this.onKedaluwarsa,
   });
 
   final List<LotView> lots;
@@ -114,6 +139,7 @@ class _LotListContent extends StatelessWidget {
   final LotStatus? filter;
   final TextEditingController searchController;
   final ValueChanged<LotStatus?> onFilterChanged;
+  final VoidCallback onKedaluwarsa;
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +158,7 @@ class _LotListContent extends StatelessWidget {
         AppSpacing.tepiHalaman,
         0,
         AppSpacing.tepiHalaman,
-        _CatatLotDock.diameter + AppSpacing.sp3,
+        _CatatLotFab.tinggiZonaMelayang,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,7 +207,7 @@ class _LotListContent extends StatelessWidget {
           else
             for (var i = 0; i < terfilter.length; i++) ...[
               if (i > 0) const SizedBox(height: AppSpacing.sp3),
-              _LotCard(item: terfilter[i]),
+              _LotCard(item: terfilter[i], onKedaluwarsa: onKedaluwarsa),
             ],
         ],
       ),
@@ -570,44 +596,81 @@ class _SearchBoxState extends State<_SearchBox> {
 }
 
 
-class _CatatLotDock extends StatelessWidget {
-  const _CatatLotDock({required this.onTap});
+/// Tombol Catat Lot melayang bebas di atas daftar tanpa permukaan latar penuh.
+/// Bayangan satu arah dari sumber cahaya atas memisahkannya dari kartu yang lewat.
+class _CatatLotFab extends StatelessWidget {
+  const _CatatLotFab({required this.onTap});
 
   static const double diameter = 56;
+  static const double jarakBawah = AppSpacing.sp3;
+  static const double tinggiZonaMelayang = diameter + jarakBawah;
+  static const BoxShadow bayangan = BoxShadow(
+    color: Color(0x1F000000),
+    blurRadius: 8,
+    offset: Offset(0, 3),
+  );
 
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.latar,
-        border: Border(top: BorderSide(color: AppColors.pemisah, width: 1)),
+    return PressableScale(
+      semanticLabel: 'Catat Lot baru',
+      pressedScale: 0.96,
+      onTap: onTap,
+      child: SizedBox(
+        key: const ValueKey('lot-catat'),
+        width: diameter,
+        height: diameter,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.kartu,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.garisField, width: 1),
+            boxShadow: const [bayangan],
+          ),
+          child: const Center(
+            child: Icon(Icons.add_rounded, size: 24, color: AppColors.biruTeks),
+          ),
+        ),
       ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.tepiHalaman,
-        AppSpacing.sp2,
-        AppSpacing.tepiHalaman,
-        AppSpacing.sp3,
+    );
+  }
+}
+
+class _PesanSukses extends StatelessWidget {
+  const _PesanSukses({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('lot-list-pesan'),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sp3, vertical: AppSpacing.sp2),
+      decoration: BoxDecoration(
+        color: AppColors.hijauMuda,
+        borderRadius: BorderRadius.circular(AppSizes.radiusFieldDalam),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PressableScale(
-            semanticLabel: 'Catat Lot baru',
-            pressedScale: 0.96,
-            onTap: onTap,
-            child: Container(
-              key: const ValueKey('lot-catat'),
-              width: diameter,
-              height: diameter,
-              decoration: BoxDecoration(
-                color: AppColors.kartu,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.garisField, width: 1),
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(Icons.check_circle_outline_rounded, size: 16, color: AppColors.hijauTeks),
+          ),
+          const SizedBox(width: AppSpacing.sp2),
+          Expanded(
+            child: Text(
+              text,
+              key: const ValueKey('lot-list-pesan-teks'),
+              softWrap: true,
+              style: const TextStyle(
+                fontSize: AppFontSizes.keterangan,
+                fontWeight: FontWeight.w600,
+                color: AppColors.hijauTeks,
+                height: 1.3,
               ),
-              alignment: Alignment.center,
-              child: const Icon(Icons.add_rounded, size: 24, color: AppColors.biruTeks),
             ),
           ),
         ],
@@ -617,9 +680,10 @@ class _CatatLotDock extends StatelessWidget {
 }
 
 class _LotCard extends StatelessWidget {
-  const _LotCard({required this.item});
+  const _LotCard({required this.item, required this.onKedaluwarsa});
 
   final LotView item;
+  final VoidCallback onKedaluwarsa;
 
   @override
   Widget build(BuildContext context) {
@@ -687,7 +751,23 @@ class _LotCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sp2),
-              Flexible(child: StatusHeadline(status: status, onTap: buka)),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    StatusHeadline(status: status, onTap: buka),
+                    if (status == LotStatus.lelangBerlangsung && lot.berakhirPada != null) ...[
+                      const SizedBox(height: 2),
+                      LelangCountdown(
+                        key: ValueKey('lot-countdown-${lot.id}'),
+                        berakhirPada: lot.berakhirPada,
+                        variant: LelangCountdownVariant.compact,
+                        onExpired: onKedaluwarsa,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.sp2),

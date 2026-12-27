@@ -360,8 +360,9 @@ class LelangRepository {
   // Lot
   // ---------------------------------------------------------------------------
 
-  Future<List<LotView>> listLotViews() async {
+  Future<List<LotView>> listLotViews({DateTime? now}) async {
     final db = await _db;
+    await _tutupKedaluwarsa(db, now: now ?? DateTime.now());
     final lotRows = await db.query('lot', orderBy: 'createdAt DESC, id DESC');
     final nelayanRows = await db.query('nelayan');
     final kapalRows = await db.query('kapal');
@@ -416,23 +417,141 @@ class LelangRepository {
     return result;
   }
 
-  Future<Lot?> getLot(int id) async {
+  Future<Lot?> getLot(int id, {DateTime? now}) async {
     final db = await _db;
+    await _tutupKedaluwarsa(db, now: now ?? DateTime.now(), lotId: id);
     final rows = await db.query('lot', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return null;
     return Lot.fromMap(rows.first);
   }
 
-  Future<List<Penawaran>> listPenawaran() async {
+  Future<List<Penawaran>> listPenawaran({DateTime? now}) async {
     final db = await _db;
+    await _tutupKedaluwarsa(db, now: now ?? DateTime.now());
     final rows = await db.query('penawaran', orderBy: 'createdAt DESC, id DESC');
     return rows.map(Penawaran.fromMap).toList();
   }
 
-  Future<List<HasilLelang>> listHasilLelang() async {
+  Future<List<HasilLelang>> listHasilLelang({DateTime? now}) async {
     final db = await _db;
+    await _tutupKedaluwarsa(db, now: now ?? DateTime.now());
     final rows = await db.query('hasil_lelang', orderBy: 'id ASC');
     return rows.map(HasilLelang.fromMap).toList();
+  }
+
+  /// Menutup semua lot Berlangsung yang sudah mencapai batas waktu. Idempotent:
+  /// lot yang sudah ditutup tidak lagi berstatus Berlangsung sehingga dilewati.
+  Future<int> tutupLelangKedaluwarsa({DateTime? now}) async {
+    final db = await _db;
+    return _tutupKedaluwarsa(db, now: now ?? DateTime.now());
+  }
+
+  Future<int> _tutupKedaluwarsa(Database db, {required DateTime now, int? lotId}) async {
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'lot',
+        where: lotId == null ? 'status = ?' : 'id = ? AND status = ?',
+        whereArgs: lotId == null
+            ? [LotStatus.lelangBerlangsung.dbValue]
+            : [lotId, LotStatus.lelangBerlangsung.dbValue],
+      );
+      var ditutup = 0;
+      for (final row in rows) {
+        final lot = Lot.fromMap(row);
+        final batas = lot.berakhirPada;
+        if (batas == null || !LelangRules.sudahBerakhir(berakhirPada: batas, now: now)) continue;
+        final (berubah, _) = await _finalisasiPenutupan(txn, lot, closedAt: batas);
+        if (berubah) ditutup += 1;
+      }
+      return ditutup;
+    }, exclusive: true);
+  }
+
+  /// Menyelesaikan satu lot Berlangsung di dalam transaksi yang sudah dimiliki
+  /// pemanggil. Update bersyarat status membuat penutupan ganda menjadi no-op.
+  Future<(bool, HasilLelang?)> _finalisasiPenutupan(
+    DatabaseExecutor txn,
+    Lot lot, {
+    required DateTime closedAt,
+  }) async {
+    final lotId = lot.id!;
+    final bidRows = await txn.query('penawaran', where: 'lotId = ?', whereArgs: [lotId]);
+    final bids = bidRows.map(Penawaran.fromMap).toList();
+    final winner = LelangRules.pemenangDari(bids);
+    final statusBaru = LelangRules.statusPenutupan(bids);
+
+    if (statusBaru == LotStatus.tidakTerjual || winner == null) {
+      final diubah = await txn.update(
+        'lot',
+        {'status': LotStatus.tidakTerjual.dbValue, 'closedAt': closedAt.toIso8601String()},
+        where: 'id = ? AND status = ?',
+        whereArgs: [lotId, LotStatus.lelangBerlangsung.dbValue],
+      );
+      return (diubah == 1, null);
+    }
+
+    final existingRows =
+        await txn.query('hasil_lelang', where: 'lotId = ?', whereArgs: [lotId], limit: 1);
+    if (existingRows.isNotEmpty) {
+      final diubah = await txn.update(
+        'lot',
+        {'status': LotStatus.menungguBayar.dbValue, 'closedAt': existingRows.first['closedAt']},
+        where: 'id = ? AND status = ?',
+        whereArgs: [lotId, LotStatus.lelangBerlangsung.dbValue],
+      );
+      return (diubah == 1, HasilLelang.fromMap(existingRows.first));
+    }
+
+    final diubah = await txn.update(
+      'lot',
+      {'status': LotStatus.menungguBayar.dbValue, 'closedAt': closedAt.toIso8601String()},
+      where: 'id = ? AND status = ?',
+      whereArgs: [lotId, LotStatus.lelangBerlangsung.dbValue],
+    );
+    if (diubah != 1) {
+      final fallback =
+          await txn.query('hasil_lelang', where: 'lotId = ?', whereArgs: [lotId], limit: 1);
+      return (false, fallback.isEmpty ? null : HasilLelang.fromMap(fallback.first));
+    }
+
+    final hitung = LelangRules.hitungHasil(
+      hargaMenangPerKg: winner.hargaPerKg,
+      beratKg: lot.beratKg,
+    );
+    final hasilId = await txn.insert('hasil_lelang', {
+      'lotId': lotId,
+      'penawaranMenangId': winner.id,
+      'namaPemenang': winner.namaPembeli,
+      'hargaMenangPerKg': winner.hargaPerKg,
+      'beratKgSnapshot': lot.beratKg,
+      'nilaiLelang': hitung.nilaiLelang,
+      'retribusiNelayan': hitung.retribusiNelayan,
+      'retribusiPembeli': hitung.retribusiPembeli,
+      'diterimaNelayan': hitung.diterimaNelayan,
+      'dibayarPembeli': hitung.dibayarPembeli,
+      'metodePembayaran': null,
+      'nomorReferensi': null,
+      'tanggalBayar': null,
+      'closedAt': closedAt.toIso8601String(),
+      'paidAt': null,
+    });
+    return (
+      true,
+      HasilLelang(
+        id: hasilId,
+        lotId: lotId,
+        penawaranMenangId: winner.id!,
+        namaPemenang: winner.namaPembeli,
+        hargaMenangPerKg: winner.hargaPerKg,
+        beratKgSnapshot: lot.beratKg,
+        nilaiLelang: hitung.nilaiLelang,
+        retribusiNelayan: hitung.retribusiNelayan,
+        retribusiPembeli: hitung.retribusiPembeli,
+        diterimaNelayan: hitung.diterimaNelayan,
+        dibayarPembeli: hitung.dibayarPembeli,
+        closedAt: closedAt,
+      ),
+    );
   }
 
   Future<HasilLelang?> getHasilLelangByLot(int lotId) async {
@@ -482,6 +601,7 @@ class LelangRepository {
         'status': LotStatus.siapLelang.dbValue,
         'createdAt': DateTime.now().toIso8601String(),
         'closedAt': null,
+        'berakhirPada': null,
         'is_demo': 0,
       });
     } on DatabaseException {
@@ -489,64 +609,118 @@ class LelangRepository {
     }
   }
 
+  /// Mengubah lot hanya saat Siap Lelang, di dalam satu transaksi.
   Future<void> ubahLot(int id, LotFormData data) async {
     final db = await _db;
-    final existing = await getLot(id);
-    if (existing == null) throw const AppException('Lot tidak ditemukan.');
-    if (existing.status != LotStatus.siapLelang) {
-      throw const AppException('Lot hanya dapat diubah saat berstatus Siap Lelang.');
-    }
-    await _validasiLotForm(db, data);
-    var snapshot = existing.hargaAwalPerKgSnapshot;
-    if (data.jenisIkanId != existing.jenisIkanId) {
-      final jenisRows =
-          await db.query('jenis_ikan', where: 'id = ?', whereArgs: [data.jenisIkanId], limit: 1);
-      snapshot = JenisIkan.fromMap(jenisRows.first).hargaAwalPerKg;
-    }
-    try {
-      await db.update(
-        'lot',
-        {
-          'nelayanId': data.nelayanId,
-          'kapalId': data.kapalId,
-          'jenisIkanId': data.jenisIkanId,
-          'beratKg': data.beratKg,
-          'tanggalTangkap': data.tanggalTangkap.toIso8601String(),
-          'catatan': _nullableTrim(data.catatan),
-          'hargaAwalPerKgSnapshot': snapshot,
-        },
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-    } on DatabaseException {
-      throw const AppException('Perubahan lot gagal disimpan karena data relasi tidak valid.');
-    }
+    await db.transaction((txn) async {
+      final rows = await txn.query('lot', where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      final existing = Lot.fromMap(rows.first);
+      if (existing.status != LotStatus.siapLelang) {
+        throw AppException(
+          'Lot hanya dapat diubah saat berstatus Siap Lelang. Status saat ini ${existing.status.label}.',
+        );
+      }
+      await _validasiLotForm(txn, data);
+      var snapshot = existing.hargaAwalPerKgSnapshot;
+      if (data.jenisIkanId != existing.jenisIkanId) {
+        final jenisRows = await txn.query(
+          'jenis_ikan',
+          where: 'id = ?',
+          whereArgs: [data.jenisIkanId],
+          limit: 1,
+        );
+        snapshot = JenisIkan.fromMap(jenisRows.first).hargaAwalPerKg;
+      }
+      try {
+        await txn.update(
+          'lot',
+          {
+            'nelayanId': data.nelayanId,
+            'kapalId': data.kapalId,
+            'jenisIkanId': data.jenisIkanId,
+            'beratKg': data.beratKg,
+            'tanggalTangkap': data.tanggalTangkap.toIso8601String(),
+            'catatan': _nullableTrim(data.catatan),
+            'hargaAwalPerKgSnapshot': snapshot,
+          },
+          where: 'id = ? AND status = ?',
+          whereArgs: [id, LotStatus.siapLelang.dbValue],
+        );
+      } on DatabaseException {
+        throw const AppException('Perubahan lot gagal disimpan karena data relasi tidak valid.');
+      }
+    }, exclusive: true);
   }
 
-  Future<void> bukaLelang(int lotId) async {
+  /// Menghapus lot hanya saat Siap Lelang; jejak lelang status lain dilindungi.
+  Future<void> hapusLot(int id) async {
     final db = await _db;
-    final lot = await getLot(lotId);
-    if (lot == null) throw const AppException('Lot tidak ditemukan.');
-    if (lot.status != LotStatus.siapLelang) {
-      throw const AppException('Hanya lot berstatus Siap Lelang yang dapat dibuka.');
-    }
-    await db.update(
-      'lot',
-      {'status': LotStatus.lelangBerlangsung.dbValue},
-      where: 'id = ? AND status = ?',
-      whereArgs: [lotId, LotStatus.siapLelang.dbValue],
-    );
+    await db.transaction((txn) async {
+      final rows = await txn.query('lot', where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      final existing = Lot.fromMap(rows.first);
+      if (existing.status != LotStatus.siapLelang) {
+        throw AppException(
+          'Lot hanya dapat dihapus saat berstatus Siap Lelang. Status saat ini ${existing.status.label}.',
+        );
+      }
+      try {
+        final dihapus = await txn.delete(
+          'lot',
+          where: 'id = ? AND status = ?',
+          whereArgs: [id, LotStatus.siapLelang.dbValue],
+        );
+        if (dihapus != 1) {
+          throw const AppException('Lot hanya dapat dihapus saat berstatus Siap Lelang.');
+        }
+      } on DatabaseException {
+        throw const AppException('Lot gagal dihapus karena masih memiliki data terkait.');
+      }
+    }, exclusive: true);
+  }
+
+  /// Membuka lelang dan mencatat batas waktu dalam satu transaksi. Lot yang
+  /// sudah pernah dibuka ditolak sehingga tidak dapat diperpanjang.
+  Future<void> bukaLelang(int lotId, {DateTime? now}) async {
+    final db = await _db;
+    final waktuBuka = now ?? DateTime.now();
+    await db.transaction((txn) async {
+      final rows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
+      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      final lot = Lot.fromMap(rows.first);
+      if (lot.status != LotStatus.siapLelang) {
+        if (lot.status == LotStatus.lelangBerlangsung) {
+          throw const AppException('Lelang sudah dibuka dan tidak dapat diperpanjang.');
+        }
+        throw const AppException('Hanya lot berstatus Siap Lelang yang dapat dibuka.');
+      }
+      final diubah = await txn.update(
+        'lot',
+        {
+          'status': LotStatus.lelangBerlangsung.dbValue,
+          'berakhirPada': LelangRules.waktuBerakhirDari(waktuBuka).toIso8601String(),
+        },
+        where: 'id = ? AND status = ?',
+        whereArgs: [lotId, LotStatus.siapLelang.dbValue],
+      );
+      if (diubah != 1) {
+        throw const AppException('Hanya lot berstatus Siap Lelang yang dapat dibuka.');
+      }
+    }, exclusive: true);
   }
 
   Future<int> tambahPenawaran({
     required int lotId,
     required String namaPembeli,
     required int? hargaPerKg,
+    DateTime? now,
   }) async {
     final db = await _db;
-    return db.transaction((txn) async {
+    final sekarang = now ?? DateTime.now();
+    final (penawaranId, pesan) = await db.transaction<(int?, String?)>((txn) async {
       final lotRows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
-      if (lotRows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      if (lotRows.isEmpty) return (null, 'Lot tidak ditemukan.');
       final lot = Lot.fromMap(lotRows.first);
       final bidRows = await txn.query('penawaran', where: 'lotId = ?', whereArgs: [lotId]);
       final bids = bidRows.map(Penawaran.fromMap).toList();
@@ -560,20 +734,34 @@ class LelangRepository {
         hargaPerKg: hargaPerKg,
         hargaAwalPerKg: lot.hargaAwalPerKgSnapshot,
         hargaTertinggi: tertinggi,
+        berakhirPada: lot.berakhirPada,
+        now: sekarang,
       );
-      if (pesan != null) throw AppException(pesan);
-      return txn.insert('penawaran', {
+      if (pesan != null) {
+        // Penawaran terlambat tetap menutup lot pada transaksi yang sama agar
+        // keadaan akhir konsisten, lalu pesan penolakan dilempar sesudah commit.
+        if (lot.status == LotStatus.lelangBerlangsung &&
+            lot.berakhirPada != null &&
+            LelangRules.sudahBerakhir(berakhirPada: lot.berakhirPada!, now: sekarang)) {
+          await _finalisasiPenutupan(txn, lot, closedAt: lot.berakhirPada!);
+        }
+        return (null, pesan);
+      }
+      final id = await txn.insert('penawaran', {
         'lotId': lotId,
         'namaPembeli': namaPembeli.trim(),
         'hargaPerKg': hargaPerKg,
-        'createdAt': DateTime.now().toIso8601String(),
+        'createdAt': sekarang.toIso8601String(),
       });
+      return (id, null);
     }, exclusive: true);
+    if (pesan != null) throw AppException(pesan);
+    return penawaranId!;
   }
 
-  /// Menutup lelang dalam satu transaksi atomik: insert HasilLelang dan update
-  /// status Lot. Tanpa penawaran, lot menjadi Tidak Terjual dan hasil null.
-  Future<HasilLelang?> tutupLelang(int lotId) async {
+  /// Menutup lelang dalam satu transaksi atomik: update status Lot dan insert
+  /// HasilLelang. Tanpa penawaran, lot menjadi Tidak Terjual dan hasil null.
+  Future<HasilLelang?> tutupLelang(int lotId, {DateTime? now}) async {
     final db = await _db;
     return db.transaction((txn) async {
       final lotRows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
@@ -582,63 +770,8 @@ class LelangRepository {
       if (lot.status != LotStatus.lelangBerlangsung) {
         throw const AppException('Hanya lelang yang sedang berlangsung dapat ditutup.');
       }
-      final bidRows = await txn.query('penawaran', where: 'lotId = ?', whereArgs: [lotId]);
-      final bids = bidRows.map(Penawaran.fromMap).toList();
-      final now = DateTime.now();
-      final winner = LelangRules.pemenangDari(bids);
-      final statusBaru = LelangRules.statusPenutupan(bids);
-
-      if (statusBaru == LotStatus.tidakTerjual || winner == null) {
-        await txn.update(
-          'lot',
-          {'status': LotStatus.tidakTerjual.dbValue, 'closedAt': now.toIso8601String()},
-          where: 'id = ?',
-          whereArgs: [lotId],
-        );
-        return null;
-      }
-
-      final hitung = LelangRules.hitungHasil(
-        hargaMenangPerKg: winner.hargaPerKg,
-        beratKg: lot.beratKg,
-      );
-      final hasilId = await txn.insert('hasil_lelang', {
-        'lotId': lotId,
-        'penawaranMenangId': winner.id,
-        'namaPemenang': winner.namaPembeli,
-        'hargaMenangPerKg': winner.hargaPerKg,
-        'beratKgSnapshot': lot.beratKg,
-        'nilaiLelang': hitung.nilaiLelang,
-        'retribusiNelayan': hitung.retribusiNelayan,
-        'retribusiPembeli': hitung.retribusiPembeli,
-        'diterimaNelayan': hitung.diterimaNelayan,
-        'dibayarPembeli': hitung.dibayarPembeli,
-        'metodePembayaran': null,
-        'nomorReferensi': null,
-        'tanggalBayar': null,
-        'closedAt': now.toIso8601String(),
-        'paidAt': null,
-      });
-      await txn.update(
-        'lot',
-        {'status': LotStatus.menungguBayar.dbValue, 'closedAt': now.toIso8601String()},
-        where: 'id = ?',
-        whereArgs: [lotId],
-      );
-      return HasilLelang(
-        id: hasilId,
-        lotId: lotId,
-        penawaranMenangId: winner.id!,
-        namaPemenang: winner.namaPembeli,
-        hargaMenangPerKg: winner.hargaPerKg,
-        beratKgSnapshot: lot.beratKg,
-        nilaiLelang: hitung.nilaiLelang,
-        retribusiNelayan: hitung.retribusiNelayan,
-        retribusiPembeli: hitung.retribusiPembeli,
-        diterimaNelayan: hitung.diterimaNelayan,
-        dibayarPembeli: hitung.dibayarPembeli,
-        closedAt: now,
-      );
+      final (_, hasil) = await _finalisasiPenutupan(txn, lot, closedAt: now ?? DateTime.now());
+      return hasil;
     }, exclusive: true);
   }
 
@@ -701,6 +834,7 @@ class LelangRepository {
   Future<LaporanData> laporan(PeriodeLaporan periode, {DateTime? now}) async {
     final db = await _db;
     final acuan = now ?? DateTime.now();
+    await _tutupKedaluwarsa(db, now: acuan);
     final hariIni = dateOnly(acuan);
     late final String mulai;
     late final String selesai;

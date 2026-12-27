@@ -7,8 +7,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:lelang_ikan_nelayan/models/models.dart';
 import 'package:lelang_ikan_nelayan/providers/providers.dart';
+import 'package:lelang_ikan_nelayan/screens/lot_list_screen.dart';
 import 'package:lelang_ikan_nelayan/services/app_database.dart';
 import 'package:lelang_ikan_nelayan/services/lelang_repository.dart';
+import 'package:lelang_ikan_nelayan/services/lelang_rules.dart';
+import 'package:lelang_ikan_nelayan/theme/app_theme.dart';
+import 'package:lelang_ikan_nelayan/widgets/ui.dart';
 
 Future<void> _createLegacyV1(Database db) async {
   final batch = db.batch();
@@ -317,6 +321,14 @@ void main() {
 
       final todayLots = lots.where((row) => DateTime.parse(row['createdAt'] as String).day == 25 && DateTime.parse(row['createdAt'] as String).month == 12).toList();
       expect(todayLots.map((row) => row['status']).toSet(), {'lelang_berlangsung', 'siap_lelang', 'lunas'});
+      final berlangsung = lots.singleWhere((row) => row['status'] == 'lelang_berlangsung');
+      expect(DateTime.parse(berlangsung['createdAt'] as String), fixed.subtract(const Duration(minutes: 2)));
+      expect(DateTime.parse(berlangsung['berakhirPada'] as String), fixed.add(const Duration(minutes: 8)));
+      expect(
+        DateTime.parse(berlangsung['berakhirPada'] as String)
+            .difference(DateTime.parse(berlangsung['createdAt'] as String)),
+        LelangRules.durasiLelang,
+      );
       final menunggu = lots.singleWhere((row) => row['status'] == 'menunggu_bayar');
       expect(DateTime.parse(menunggu['createdAt'] as String), DateTime(2026, 12, 24, 9, 36));
       expect(DateTime.parse(menunggu['closedAt'] as String), DateTime(2026, 12, 24, 9, 44));
@@ -365,8 +377,8 @@ void main() {
     });
   });
 
-  group('Migrasi v1 ke v2', () {
-    test('menandai seed lama, menggeser seluruh timestamp seed, dan membiarkan data pengguna', () async {
+  group('Migrasi v1 ke v3', () {
+    test('menandai seed lama, menggeser timestamp seed, mengisi batas waktu, dan membiarkan data pengguna', () async {
       final name = 'migration_test_${DateTime.now().microsecondsSinceEpoch}.db';
       final dir = await getDatabasesPath();
       final path = p.join(dir, name);
@@ -383,7 +395,7 @@ void main() {
       final db = await app.database;
       final delta = AppDatabase.legacySeedShiftDays(DateTime.now());
 
-      expect(await db.rawQuery('PRAGMA user_version'), [{'user_version': 2}]);
+      expect(await db.rawQuery('PRAGMA user_version'), [{'user_version': 3}]);
       expect(Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM nelayan WHERE is_demo = 1')), 4);
       expect(Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM kapal WHERE is_demo = 1')), 4);
       expect(Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM jenis_ikan WHERE is_demo = 1')), 4);
@@ -396,6 +408,7 @@ void main() {
       expect(lot1['status'], 'lelang_berlangsung');
       expect(lot1['is_demo'], 1);
       expect(lot1['tanggalTangkap'], AppDatabase.shiftLegacySeedTimestamp('2026-12-19T00:00:00.000', delta));
+      expect(lot1['berakhirPada'], AppDatabase.shiftLegacySeedTimestamp('2026-12-19T09:46:00.000', delta));
       final lot5 = (await db.query('lot', where: 'status = ?', whereArgs: ['menunggu_bayar'])).single;
       expect(lot5['createdAt'], AppDatabase.shiftLegacySeedTimestamp('2026-12-18T09:36:00.000', delta));
       expect(lot5['closedAt'], AppDatabase.shiftLegacySeedTimestamp('2026-12-18T09:44:00.000', delta));
@@ -418,6 +431,62 @@ void main() {
       expect(userNelayan.single['nama'], 'Pengguna Uji');
       expect(Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM penawaran')) , 3);
       expect(await app.foreignKeysEnabled(), isTrue);
+    });
+
+    test('migrasi v2 ke v3 mengisi batas waktu hanya untuk lot Berlangsung', () async {
+      final name = 'migration_v2_v3_${DateTime.now().microsecondsSinceEpoch}.db';
+      final dir = await getDatabasesPath();
+      final path = p.join(dir, name);
+      await deleteDatabase(path);
+      final legacy = await openDatabase(
+        path,
+        version: 1,
+        onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        onCreate: (db, version) => _createLegacyV1(db),
+      );
+      await legacy.transaction((txn) async {
+        await AppDatabase.upgradeV1ToV2(txn, now: DateTime(2026, 12, 25, 10));
+        final userNelayan = await txn.query('nelayan', where: 'nama = ?', whereArgs: ['Pengguna Uji']);
+        final userKapal = await txn.query('kapal', where: 'nama = ?', whereArgs: ['KM Pengguna']);
+        final userJenis = await txn.query('jenis_ikan', where: 'nama = ?', whereArgs: ['Kerapu']);
+        await txn.insert('lot', {
+          'nelayanId': userNelayan.first['id'],
+          'kapalId': userKapal.first['id'],
+          'jenisIkanId': userJenis.first['id'],
+          'beratKg': 50,
+          'tanggalTangkap': '2026-12-24T00:00:00.000',
+          'catatan': 'Lot pengguna berjalan',
+          'hargaAwalPerKgSnapshot': 30000,
+          'status': 'lelang_berlangsung',
+          'createdAt': '2026-12-24T12:00:00.000',
+          'closedAt': null,
+          'is_demo': 0,
+        });
+      });
+      await legacy.execute('PRAGMA user_version = 2');
+      await legacy.close();
+
+      final app = AppDatabase(databaseName: name);
+      addTearDown(() => _disposeApp(app));
+      final db = await app.database;
+      expect(await db.rawQuery('PRAGMA user_version'), [{'user_version': 3}]);
+
+      final columns = await db.rawQuery('PRAGMA table_info(lot)');
+      expect(columns.any((column) => column['name'] == 'berakhirPada'), isTrue);
+
+      final userBerlangsung = (await db.query('lot', where: 'catatan = ?', whereArgs: ['Lot pengguna berjalan'])).single;
+      expect(userBerlangsung['status'], 'lelang_berlangsung');
+      expect(userBerlangsung['berakhirPada'], '2026-12-24T12:10:00.000');
+
+      final seedBerlangsung = await db.query('lot', where: 'status = ? AND is_demo = 1', whereArgs: ['lelang_berlangsung']);
+      final seedCreatedAt = DateTime.parse(seedBerlangsung.single['createdAt'] as String);
+      expect(
+        DateTime.parse(seedBerlangsung.single['berakhirPada'] as String),
+        LelangRules.waktuBerakhirDari(seedCreatedAt),
+      );
+
+      final nonBerlangsung = await db.query('lot', where: 'status != ?', whereArgs: ['lelang_berlangsung']);
+      expect(nonBerlangsung.every((row) => row['berakhirPada'] == null), isTrue);
     });
   });
 
@@ -480,7 +549,7 @@ void main() {
       expect((await repo.listJenisIkan()).any((j) => j.nama == 'Cakalang'), isFalse);
       expect(await container.read(demoModeProvider.future), isFalse);
 
-      final fixed = DateTime(2026, 12, 25, 10);
+      final fixed = DateTime.now();
       await repo.aktifkanModeDemo(now: fixed);
       await repo.aktifkanModeDemo(now: fixed);
       container.read(dataRevisionProvider.notifier).bump();
@@ -514,7 +583,7 @@ void main() {
       expect(Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM jenis_ikan')), 0);
       expect(await repo.demoModeEnabled(), isFalse);
 
-      final fixed = DateTime(2026, 12, 25, 10);
+      final fixed = DateTime.now();
       await repo.aktifkanModeDemo(now: fixed);
       await repo.aktifkanModeDemo(now: fixed);
       container.read(dataRevisionProvider.notifier).bump();
@@ -536,6 +605,133 @@ void main() {
       addTearDown(() => _disposeApp(reopened));
       expect(await LelangRepository(reopened).demoModeEnabled(), isFalse);
       expect(await LelangRepository(reopened).listLotViews(), isEmpty);
+    });
+  });
+
+  group('Ringkasan lot-list dari seed database nyata', () {
+    testWidgets('seed tujuh lot tampil di daftar dan angka ring cocok dengan list yang sama', (tester) async {
+      tester.view.physicalSize = const Size(390, 3000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semantics = tester.ensureSemantics();
+
+      late final AppDatabase app;
+      late final ProviderContainer container;
+      late final List<LotView> providerLots;
+      await tester.runAsync(() async {
+        app = await _openFreshApp();
+        container = ProviderContainer(overrides: [appDatabaseProvider.overrideWithValue(app)]);
+        providerLots = await container.read(lotListProvider.future);
+      });
+      addTearDown(() => _disposeApp(app));
+      addTearDown(container.dispose);
+      expect(providerLots, hasLength(7));
+      expect(providerLots.every((view) => view.lot.isDemo), isTrue);
+
+      final now = DateTime.now();
+      final expectedToday = providerLots.where((view) => DateUtils.isSameDay(view.lot.createdAt, now)).toList();
+      final expectedTotal = expectedToday.length;
+      final expectedCounts = {
+        for (final status in LotStatus.values)
+          status: expectedToday.where((view) => view.lot.status == status).length,
+      };
+      expect(expectedTotal, 3, reason: 'Seed saat ini harus mengisi ring hari ini dengan 3 lot');
+      expect(expectedCounts, {
+        LotStatus.lelangBerlangsung: 1,
+        LotStatus.siapLelang: 1,
+        LotStatus.menungguBayar: 0,
+        LotStatus.lunas: 1,
+        LotStatus.tidakTerjual: 0,
+      }, reason: 'Komposisi status lot hari ini dari seed relatif harus disesuaikan secara sadar bila berubah');
+      const urutanLabel = [
+        LotStatus.lelangBerlangsung,
+        LotStatus.siapLelang,
+        LotStatus.menungguBayar,
+        LotStatus.lunas,
+        LotStatus.tidakTerjual,
+      ];
+      final statusBerlabel = [
+        LotStatus.lelangBerlangsung,
+        LotStatus.siapLelang,
+        for (final status in urutanLabel.skip(2))
+          if (expectedCounts[status]! > 0) status,
+      ];
+      final expectedLabel =
+          'Ringkasan lot hari ini: total $expectedTotal lot, ${statusBerlabel.map((status) => '${status.label} ${expectedCounts[status]}').join(', ')}';
+      expect(expectedLabel, 'Ringkasan lot hari ini: total 3 lot, Lelang Berlangsung 1, Siap Lelang 1, Lunas 1');
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: AppTheme.build(), home: const LotListScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final lotCards = find.byWidgetPredicate((widget) {
+        if (widget is! AppCard) return false;
+        final key = widget.key;
+        return key is ValueKey<String> && key.value.startsWith('lot-card-');
+      });
+      expect(lotCards, findsNWidgets(7));
+      expect(lotCards, findsNWidgets(providerLots.length));
+      for (final view in providerLots) {
+        final card = find.byKey(ValueKey('lot-card-${view.lot.id}'));
+        expect(card, findsOneWidget);
+        final rect = tester.getRect(card);
+        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(rect.bottom, lessThanOrEqualTo(3000), reason: 'Seluruh kartu lot seed harus terlihat pada viewport tinggi');
+      }
+      final berlangsung = providerLots.singleWhere((view) => view.lot.status == LotStatus.lelangBerlangsung);
+      expect(berlangsung.lot.berakhirPada, isNotNull);
+      final countdown = find.byKey(ValueKey('lot-countdown-${berlangsung.lot.id}'));
+      expect(countdown, findsOneWidget);
+      expect(
+        find.descendant(of: countdown, matching: find.textContaining(RegExp(r'^Sisa \d{2}:\d{2}$'))),
+        findsOneWidget,
+      );
+
+      expect(find.bySemanticsLabel(expectedLabel), findsOneWidget);
+      final ring = tester.widget<StatusRing>(find.byKey(const ValueKey('ringkasan-ring')));
+      expect(ring.total, expectedTotal);
+      expect(ring.total, 3);
+      expect(ring.total, lessThan(providerLots.length),
+          reason: 'Ring tetap subset hari ini, sedangkan daftar memuat semua lot seed');
+      expect({for (final slice in ring.slices) slice.status: slice.count}, expectedCounts);
+      for (final slice in ring.slices) {
+        expect(slice.count, expectedCounts[slice.status],
+            reason: 'Slice ${slice.status.dbValue} harus sama dengan hitungan dari list provider yang sama');
+      }
+      expect(ring.slices.fold<int>(0, (sum, slice) => sum + slice.count), ring.total);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('ringkasan-ring')), matching: find.text('$expectedTotal')),
+        findsOneWidget,
+      );
+
+      // Asersi pelengkap: mode demo mati pada database yang sama mengosongkan daftar dan ring.
+      late final List<LotView> afterOffLots;
+      await tester.runAsync(() async {
+        final repository = container.read(repositoryProvider);
+        await repository.matikanModeDemo();
+        container.read(dataRevisionProvider.notifier).bump();
+        afterOffLots = await container.read(lotListProvider.future);
+      });
+      await tester.pumpAndSettle();
+      expect(afterOffLots, isEmpty);
+      expect(lotCards, findsNothing);
+      expect(find.byKey(const ValueKey('lot-list-kosong')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Ringkasan lot hari ini: total 0 lot, Lelang Berlangsung 0, Siap Lelang 0'),
+        findsOneWidget,
+      );
+      final ringKosong = tester.widget<StatusRing>(find.byKey(const ValueKey('ringkasan-ring')));
+      expect(ringKosong.total, 0);
+      expect(ringKosong.total, afterOffLots.length);
+      expect(ringKosong.slices.every((slice) => slice.count == 0), isTrue);
+      expect(ringKosong.slices.fold<int>(0, (sum, slice) => sum + slice.count), ringKosong.total);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
     });
   });
 }

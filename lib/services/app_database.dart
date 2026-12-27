@@ -1,14 +1,16 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../models/models.dart';
+import 'lelang_rules.dart';
+
 /// Database sqflite lokal. Versi skema eksplisit, foreign key aktif pada
 /// setiap koneksi, onCreate membuat skema lalu mengisi seed demo relatif
-/// terhadap hari pemuatan, dan onUpgrade memigrasikan data versi 1 dengan
-/// penanda is_demo serta pergeseran tanggal seed lama.
+/// terhadap hari pemuatan, dan onUpgrade memigrasikan data versi lama.
 class AppDatabase {
   AppDatabase({this.databaseName = 'lelang_ikan_nelayan.db'});
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String demoModeKey = 'demo_mode';
   static final DateTime legacySeedAnchor = DateTime(2026, 12, 19);
 
@@ -35,6 +37,9 @@ class AppDatabase {
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await upgradeV1ToV2(db, now: DateTime.now());
+        }
+        if (oldVersion < 3) {
+          await upgradeV2ToV3(db);
         }
       },
     );
@@ -107,6 +112,7 @@ class AppDatabase {
         status TEXT NOT NULL CHECK (status IN ('siap_lelang','lelang_berlangsung','menunggu_bayar','lunas','tidak_terjual')),
         createdAt TEXT NOT NULL,
         closedAt TEXT,
+        berakhirPada TEXT,
         is_demo INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (nelayanId) REFERENCES nelayan (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
         FOREIGN KEY (kapalId) REFERENCES kapal (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -293,6 +299,27 @@ class AppDatabase {
     await writeDemoMode(db, true);
   }
 
+  /// Migrasi skema v2 ke v3: kolom batas waktu lelang. Lot yang masih
+  /// Berlangsung tanpa batas waktu mendapat createdAt + durasi lelang.
+  static Future<void> upgradeV2ToV3(DatabaseExecutor db) async {
+    await db.execute('ALTER TABLE lot ADD COLUMN berakhirPada TEXT');
+    final rows = await db.query(
+      'lot',
+      columns: ['id', 'createdAt'],
+      where: 'status = ? AND berakhirPada IS NULL',
+      whereArgs: [LotStatus.lelangBerlangsung.dbValue],
+    );
+    for (final row in rows) {
+      final createdAt = DateTime.parse(row['createdAt'] as String);
+      await db.update(
+        'lot',
+        {'berakhirPada': LelangRules.waktuBerakhirDari(createdAt).toIso8601String()},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Seed demo relatif terhadap hari pemuatan
   // ---------------------------------------------------------------------------
@@ -304,7 +331,8 @@ class AppDatabase {
         0;
     if (existingDemoLots > 0) return;
 
-    final anchor = dateOnly(now ?? DateTime.now());
+    final seedTime = now ?? DateTime.now();
+    final anchor = dateOnly(seedTime);
     DateTime at(int daysAgo, int hour, int minute) =>
         DateTime(anchor.year, anchor.month, anchor.day - daysAgo, hour, minute);
 
@@ -429,6 +457,7 @@ class AppDatabase {
       required String status,
       required DateTime createdAt,
       DateTime? closedAt,
+      DateTime? berakhirPada,
     }) =>
         db.insert('lot', {
           'nelayanId': nelayanId,
@@ -441,6 +470,7 @@ class AppDatabase {
           'status': status,
           'createdAt': createdAt.toIso8601String(),
           'closedAt': closedAt?.toIso8601String(),
+          'berakhirPada': berakhirPada?.toIso8601String(),
           'is_demo': 1,
         });
 
@@ -486,7 +516,10 @@ class AppDatabase {
           'paidAt': paidAt?.toIso8601String(),
         });
 
-    // 1. Tongkol 100 kg, Lelang Berlangsung, dibuat hari ini, dua penawaran sah.
+    // 1. Tongkol 100 kg, Lelang Berlangsung: dibuka 2 menit sebelum seed,
+    // berakhir 8 menit sesudah seed sehingga hitung mundur langsung hidup.
+    final waktuBuka = seedTime.subtract(const Duration(minutes: 2));
+    final batasLelang = LelangRules.waktuBerakhirDari(waktuBuka);
     final lot1 = await lot(
       nelayanId: n1,
       kapalId: k1,
@@ -496,10 +529,11 @@ class AppDatabase {
       catatan: 'Hasil tangkapan pagi',
       hargaAwal: 20000,
       status: 'lelang_berlangsung',
-      createdAt: at(0, 9, 36),
+      createdAt: waktuBuka,
+      berakhirPada: batasLelang,
     );
-    await bid(lot1, 'Pak Ridwan', 20000, at(0, 9, 38));
-    await bid(lot1, 'Sari Wulandari', 21000, at(0, 9, 42));
+    await bid(lot1, 'Pak Ridwan', 20000, waktuBuka.add(const Duration(seconds: 30)));
+    await bid(lot1, 'Sari Wulandari', 21000, waktuBuka.add(const Duration(seconds: 90)));
 
     // 2. Cakalang 80 kg, Siap Lelang, dibuat hari ini.
     await lot(

@@ -352,14 +352,14 @@ class _ModeDemoSection extends StatelessWidget {
     return AppCard(
       key: const ValueKey('mode-demo-section'),
       padding: const EdgeInsets.all(AppSpacing.sp4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Expanded(
+                child: Text(
                   'Mode Demo',
                   key: ValueKey('mode-demo-title'),
                   style: TextStyle(
@@ -370,49 +370,61 @@ class _ModeDemoSection extends StatelessWidget {
                     height: 1.25,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sp1),
-                Text(
-                  status,
-                  key: const ValueKey('mode-demo-status'),
-                  style: TextStyle(
-                    fontSize: AppFontSizes.label,
-                    fontWeight: FontWeight.w600,
-                    color: aktif ? AppColors.biruTeks : AppColors.teksSekunder,
-                    height: 1.3,
+              ),
+              const SizedBox(width: AppSpacing.sp2),
+              Semantics(
+                container: true,
+                excludeSemantics: true,
+                label: 'Mode Demo',
+                value: status,
+                toggled: aktif,
+                enabled: dapatDiubah,
+                hint: aktif ? 'Matikan mode demo' : 'Nyalakan mode demo',
+                onTap: dapatDiubah ? () => onChanged(!aktif) : null,
+                child: AppFocusRing(
+                  enabled: dapatDiubah,
+                  onActivate: () => onChanged(!aktif),
+                  radius: AppSizes.radiusPil,
+                  child: ExcludeFocus(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: AppSizes.sentuhMin,
+                        minHeight: AppSizes.sentuhMin,
+                      ),
+                      child: SizedBox(
+                        height: AppSizes.sentuhMin,
+                        child: Switch(
+                          key: const ValueKey('mode-demo-switch'),
+                          value: aktif,
+                          onChanged: dapatDiubah ? onChanged : null,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.sp1),
-                const Text(
-                  'Saat menyala, data contoh dimuat dan masuk statistik. Saat dimatikan, data contoh dihapus dan data buatan pengguna tetap disimpan.',
-                  key: ValueKey('mode-demo-desc'),
-                  style: TextStyle(
-                    fontSize: AppFontSizes.keterangan,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.teksSekunder,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sp2),
-          Semantics(
-            container: true,
-            label: 'Mode Demo',
-            value: status,
-            toggled: aktif,
-            enabled: dapatDiubah,
-            hint: aktif ? 'Matikan mode demo' : 'Nyalakan mode demo',
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: AppSizes.sentuhMin, minHeight: AppSizes.sentuhMin),
-              child: SizedBox(
-                height: AppSizes.sentuhMin,
-                child: Switch(
-                  key: const ValueKey('mode-demo-switch'),
-                  value: aktif,
-                  onChanged: dapatDiubah ? onChanged : null,
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sp1),
+          Text(
+            status,
+            key: const ValueKey('mode-demo-status'),
+            style: TextStyle(
+              fontSize: AppFontSizes.label,
+              fontWeight: FontWeight.w600,
+              color: aktif ? AppColors.biruTeks : AppColors.teksSekunder,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sp1),
+          const Text(
+            'Saat menyala, data contoh dimuat dan masuk statistik. Saat dimatikan, data contoh dihapus dan data buatan pengguna tetap disimpan.',
+            key: ValueKey('mode-demo-desc'),
+            style: TextStyle(
+              fontSize: AppFontSizes.keterangan,
+              fontWeight: FontWeight.w400,
+              color: AppColors.teksSekunder,
+              height: 1.45,
             ),
           ),
         ],

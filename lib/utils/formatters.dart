@@ -34,6 +34,14 @@ String formatTanggalField(DateTime d) => formatTanggalPendek(d);
 String formatJam(DateTime d) => '${d.hour.toString().padLeft(2, '0')}.${d.minute.toString().padLeft(2, '0')}';
 String formatTanggalJam(DateTime d) => '${formatTanggalPendek(d)} pukul ${formatJam(d)}';
 
+/// Format hitung mundur menit:detik yang lebarnya stabil dan tanpa nilai negatif.
+String formatSisaWaktu(Duration sisa) {
+  final totalDetik = sisa.isNegative ? 0 : sisa.inSeconds;
+  final menit = totalDetik ~/ 60;
+  final detik = totalDetik % 60;
+  return '${menit.toString().padLeft(2, '0')}:${detik.toString().padLeft(2, '0')}';
+}
+
 String formatDecimal(double value, {int maxDecimals = 2, bool grouping = true}) {
   var text = value.toStringAsFixed(maxDecimals);
   text = text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');

@@ -944,7 +944,7 @@ void main() {
   });
 
 
-  testWidgets('lot-list: teks kartu dapat diseleksi, ketuk kartu membuka detail, tombol lingkaran Catat Lot di kanan bawah', (tester) async {
+  testWidgets('lot-list: teks kartu dapat diseleksi, ketuk kartu membuka detail, tombol Catat Lot melayang bebas di kanan bawah', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -979,10 +979,38 @@ void main() {
     expect(find.descendant(of: find.byType(AppCard).first, matching: catat), findsNothing);
     final catatRect = tester.getRect(catat);
     expect(catatRect.size, const Size(56, 56));
-    expect(catatRect.right, 370);
-    expect(catatRect.center.dx, 342);
+    expect(catatRect.right, 390 - AppSpacing.tepiHalaman);
+    expect(catatRect.center.dx, 390 - AppSpacing.tepiHalaman - 28);
     expect(catatRect.center.dy, closeTo(743, 1.5));
-    expect(tester.getRect(find.byType(AppBottomNav)).top - catatRect.bottom, closeTo(12, 0.01));
+    expect(tester.getRect(find.byType(AppBottomNav)).top - catatRect.bottom, closeTo(AppSpacing.sp3, 0.01));
+
+    final fabPosition = find.ancestor(of: catat, matching: find.byType(Positioned));
+    expect(fabPosition, findsOneWidget, reason: 'Tombol Catat Lot harus melayang lewat Positioned, bukan baris dock');
+    final positioned = tester.widget<Positioned>(fabPosition);
+    expect(positioned.left, isNull);
+    expect(positioned.top, isNull);
+    expect(positioned.right, AppSpacing.tepiHalaman);
+    expect(positioned.bottom, AppSpacing.sp3);
+    expect(find.ancestor(of: catat, matching: find.byType(Container)), findsNothing);
+    expect(find.ancestor(of: catat, matching: find.byType(Column)), findsNothing);
+    expect(find.ancestor(of: catat, matching: find.byType(Row)), findsNothing);
+    final permukaanLatarPenuh = find.byWidgetPredicate((widget) {
+      if (widget is Container) {
+        final decoration = widget.decoration;
+        if (decoration is BoxDecoration && decoration.color == AppColors.latar) return true;
+        if (widget.color == AppColors.latar) return true;
+      }
+      return false;
+    });
+    expect(permukaanLatarPenuh, findsNothing, reason: 'Tidak boleh ada bilah latar penuh di belakang tombol Catat Lot');
+    final lingkaran = tester.widget<DecoratedBox>(find.descendant(of: catat, matching: find.byType(DecoratedBox)));
+    final dekorasi = lingkaran.decoration as BoxDecoration;
+    expect(dekorasi.shape, BoxShape.circle);
+    expect(dekorasi.color, AppColors.kartu);
+    expect(dekorasi.boxShadow, hasLength(1));
+    expect(dekorasi.boxShadow!.single.offset.dx, 0);
+    expect(dekorasi.boxShadow!.single.offset.dy, greaterThan(0));
+    expect(dekorasi.boxShadow!.single.blurRadius, lessThanOrEqualTo(12));
     final summaryRect = tester.getRect(find.byType(AppCard).first);
     expect(summaryRect.height, lessThan(160));
 
@@ -1158,35 +1186,70 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('lot-list: daftar dapat digulir melewati tombol lingkaran dan padding bawah minimal 68dp', (tester) async {
+  testWidgets('lot-list: tombol melayang tidak menutup permanen daftar dan kartu di belakangnya tetap dapat diketuk', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final lots = [
-      sampleLot(id: 1, jenis: 'Tongkol'),
-      sampleLot(id: 2, jenis: 'Cakalang'),
-      sampleLot(id: 3, jenis: 'Layang'),
-      sampleLot(id: 4, jenis: 'Selar'),
-    ];
+    final router = GoRouter(
+      initialLocation: '/lot-list',
+      routes: [
+        GoRoute(path: '/lot-list', builder: (_, _) => const LotListScreen()),
+        GoRoute(
+          path: '/lot-detail/:id',
+          builder: (_, state) => Scaffold(body: Text('detail-${state.pathParameters['id']}')),
+        ),
+        GoRoute(path: '/lot-form', builder: (_, _) => const Scaffold(body: Text('form-route'))),
+      ],
+    );
+    addTearDown(router.dispose);
+    final lots = [for (var id = 1; id <= 6; id++) sampleLot(id: id, jenis: 'Ikan $id')];
     await tester.pumpWidget(
       ProviderScope(
         overrides: [lotListProvider.overrideWith(() => _FakeLotListNotifier(lots))],
-        child: MaterialApp(theme: AppTheme.build(), home: const LotListScreen()),
+        child: MaterialApp.router(theme: AppTheme.build(), routerConfig: router),
       ),
     );
     await tester.pumpAndSettle();
     final listFinder = find.byType(SingleChildScrollView).first;
     final list = tester.widget<SingleChildScrollView>(listFinder);
     final padding = list.padding as EdgeInsets;
-    expect(padding.bottom, greaterThanOrEqualTo(68));
-    final catatTop = tester.getRect(find.byKey(const ValueKey('lot-catat'))).top;
-    await tester.drag(listFinder, const Offset(0, -1200));
+    expect(padding.bottom, 56 + AppSpacing.sp3, reason: 'Padding bawah = diameter 56dp + sp3 12dp');
+    expect(padding.bottom, 68);
+    final catat = find.byKey(const ValueKey('lot-catat'));
+    final catatRect = tester.getRect(catat);
+    final targetCard = find.byKey(const ValueKey('lot-card-4'));
+    final cardAwal = tester.getRect(targetCard);
+    final scrollable = Scrollable.of(tester.element(targetCard));
+    final targetOffset = cardAwal.top + cardAwal.height / 2 - catatRect.center.dy;
+    expect(targetOffset, greaterThan(0));
+    expect(targetOffset, lessThanOrEqualTo(scrollable.position.maxScrollExtent));
+    scrollable.position.jumpTo(targetOffset);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    final lastCard = tester.getRect(find.byKey(const ValueKey('lot-card-4')));
-    expect(lastCard.bottom, lessThanOrEqualTo(catatTop));
+
+    final cardDiBelakang = tester.getRect(targetCard);
+    expect(cardDiBelakang.top, lessThan(catatRect.center.dy));
+    expect(cardDiBelakang.bottom, greaterThan(catatRect.center.dy));
+    expect(cardDiBelakang.overlaps(catatRect), isTrue, reason: 'Kartu harus lewat di belakang area tombol melayang');
+    final titikKartu = Offset(cardDiBelakang.left + AppSpacing.sp4, catatRect.center.dy);
+    expect(catatRect.contains(titikKartu), isFalse);
+    await tester.tapAt(titikKartu);
+    await tester.pumpAndSettle();
+    expect(find.text('detail-4'), findsOneWidget, reason: 'Kartu di belakang area tombol harus tetap dapat diketuk');
+
+    router.go('/lot-list');
+    await tester.pumpAndSettle();
+    final lastCardFinder = find.byKey(const ValueKey('lot-card-6'));
+    final scrollableAfter = Scrollable.of(tester.element(lastCardFinder));
+    scrollableAfter.position.jumpTo(scrollableAfter.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    final lastCard = tester.getRect(find.byKey(const ValueKey('lot-card-6')));
+    final catatTopAfter = tester.getRect(find.byKey(const ValueKey('lot-catat'))).top;
+    expect(lastCard.bottom, closeTo(catatTopAfter, 0.01),
+        reason: 'Kartu terakhir dapat digulir penuh sampai tepat di atas zona tombol melayang');
     expect(lastCard.top, greaterThanOrEqualTo(0));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('lot-detail: urutan fokus Tutup Lelang lalu Catat Penawaran, Enter dan Spasi mengaktifkan keduanya', (tester) async {
@@ -1298,6 +1361,20 @@ void main() {
       await tester.pumpAndSettle();
       final tab = tester.getRect(find.byKey(const ValueKey('nav-lot')));
       expect(tab.bottom, lessThanOrEqualTo(900 - inset - AppSpacing.sp2 + 0.01), reason: 'nav inset $inset');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [lotListProvider.overrideWith(() => _FakeLotListNotifier([sampleLot(id: 1)]))],
+          child: withInset(const LotListScreen(), inset),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final navTopLot = tester.getRect(find.byType(AppBottomNav)).top;
+      final fabLot = tester.getRect(find.byKey(const ValueKey('lot-catat')));
+      expect(navTopLot - fabLot.bottom, closeTo(AppSpacing.sp3, 0.01), reason: 'fab inset $inset');
+      expect(fabLot.bottom, lessThanOrEqualTo(900 - inset - AppSpacing.sp3 - AppSizes.sentuhMin),
+          reason: 'fab ikut terangkat inset $inset');
 
       await tester.pumpWidget(
         ProviderScope(

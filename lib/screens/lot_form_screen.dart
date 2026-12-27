@@ -144,6 +144,7 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
   String? _errCatatan;
   bool _dirty = false;
   bool _saving = false;
+  bool _kapalDikosongkan = false;
 
   bool get _modeUbah => widget.existing != null;
 
@@ -250,7 +251,12 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
       _errNelayan = null;
       if (berubah) {
         final kapal = _kapalById(_kapalId);
-        if (kapal != null && kapal.nelayanId != dipilih) _kapalId = null;
+        if (kapal != null && kapal.nelayanId != dipilih) {
+          _kapalId = null;
+          _kapalDikosongkan = true;
+        } else if (kapal == null) {
+          _kapalDikosongkan = false;
+        }
       }
       _tandaiKotor();
     });
@@ -296,6 +302,7 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
     if (dipilih == null || !mounted) return;
     setState(() {
       _kapalId = dipilih == -1 ? null : dipilih;
+      _kapalDikosongkan = false;
       _tandaiKotor();
     });
   }
@@ -402,7 +409,16 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
       ref.read(dataRevisionProvider.notifier).bump();
       if (!mounted) return;
       _dirty = false;
-      context.go('/lot-detail/$id');
+      if (_modeUbah) {
+        final namaJenis = _jenisById(data.jenisIkanId)?.nama ?? 'Lot';
+        final tujuan = Uri(
+          path: '/lot-list',
+          queryParameters: {'pesan': 'Lot $namaJenis ${formatBeratKg(data.beratKg)} berhasil diubah.'},
+        ).toString();
+        context.go(tujuan);
+      } else {
+        context.go('/lot-detail/$id');
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -524,10 +540,13 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
                               key: const ValueKey('lot-form-kapal'),
                               label: 'Kapal',
                               value: kapal?.nama ?? 'Tanpa kapal terdaftar',
-                              helper: 'Hanya kapal milik nelayan terpilih.',
+                              helper: _kapalDikosongkan
+                                  ? 'Kapal dikosongkan karena nelayan berubah.'
+                                  : 'Hanya kapal milik nelayan terpilih.',
                               showDivider: true,
                               onTap: _pilihKapal,
-                              semanticLabel: 'Kapal: ${kapal?.nama ?? 'Tanpa kapal terdaftar'}',
+                              semanticLabel:
+                                  'Kapal: ${kapal?.nama ?? 'Tanpa kapal terdaftar'}${_kapalDikosongkan ? '. Kapal dikosongkan karena nelayan berubah.' : ''}',
                             ),
                             PickerRow(
                               key: const ValueKey('lot-form-jenis'),
@@ -712,7 +731,7 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
                         Expanded(
                           child: PrimaryButton(
                             key: const ValueKey('lot-form-simpan'),
-                            label: 'Simpan Lot',
+                            label: _modeUbah ? 'Simpan Perubahan' : 'Simpan Lot',
                             busy: _saving,
                             onPressed: _saving ? null : _simpan,
                           ),

@@ -21,9 +21,25 @@ class LelangRules {
   static const int kenaikanMinimum = 1000;
   static const double tarifRetribusi = 0.025;
 
+  /// Satu-satunya sumber durasi lelang. Ubah nilai ini untuk mengubah batas waktu.
+  static const Duration durasiLelang = Duration(minutes: 10);
+  static const Duration ambangPeringatan = Duration(seconds: 60);
+
   static int minimumPenawaran({required int hargaAwalPerKg, int? hargaTertinggi}) {
     return hargaTertinggi == null ? hargaAwalPerKg : hargaTertinggi + kenaikanMinimum;
   }
+
+  static DateTime waktuBerakhirDari(DateTime waktuBuka) => waktuBuka.add(durasiLelang);
+
+  /// Sisa waktu dijepit ke nol agar tampilan tidak pernah menghasilkan angka negatif.
+  static Duration sisaWaktu({required DateTime berakhirPada, required DateTime now}) {
+    final sisa = berakhirPada.difference(now);
+    return sisa.isNegative ? Duration.zero : sisa;
+  }
+
+  /// Tepat pada waktu berakhir sudah dianggap berakhir.
+  static bool sudahBerakhir({required DateTime berakhirPada, required DateTime now}) =>
+      !now.isBefore(berakhirPada);
 
   /// Mengembalikan pesan penolakan atau null bila penawaran sah.
   static String? validasiPenawaran({
@@ -32,7 +48,14 @@ class LelangRules {
     required int? hargaPerKg,
     required int hargaAwalPerKg,
     required int? hargaTertinggi,
+    DateTime? berakhirPada,
+    DateTime? now,
   }) {
+    if (berakhirPada != null &&
+        now != null &&
+        sudahBerakhir(berakhirPada: berakhirPada, now: now)) {
+      return 'Penawaran ditolak karena lelang sudah berakhir.';
+    }
     if (status != LotStatus.lelangBerlangsung) {
       return 'Penawaran hanya diterima saat Lelang Berlangsung.';
     }

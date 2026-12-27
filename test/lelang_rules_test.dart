@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lelang_ikan_nelayan/models/models.dart';
 import 'package:lelang_ikan_nelayan/services/lelang_rules.dart';
+import 'package:lelang_ikan_nelayan/utils/formatters.dart';
 
 Penawaran _bid(int id, int harga, {String nama = 'Pembeli', int menit = 0}) => Penawaran(
       id: id,
@@ -65,6 +66,65 @@ void main() {
     test('konstanta terkunci: kenaikan minimum Rp1.000 dan tarif retribusi 2,5 persen', () {
       expect(LelangRules.kenaikanMinimum, 1000);
       expect(LelangRules.tarifRetribusi, 0.025);
+      expect(LelangRules.durasiLelang, const Duration(minutes: 10));
+      expect(LelangRules.ambangPeringatan, const Duration(seconds: 60));
+    });
+
+    test('sisa waktu positif, tepat pada batas berakhir, dan sesudah berakhir', () {
+      final batas = DateTime(2026, 12, 27, 10, 10);
+      final sebelum = DateTime(2026, 12, 27, 10, 9, 30);
+      expect(LelangRules.sisaWaktu(berakhirPada: batas, now: sebelum), const Duration(seconds: 30));
+      expect(LelangRules.sudahBerakhir(berakhirPada: batas, now: sebelum), isFalse);
+
+      final tepat = DateTime(2026, 12, 27, 10, 10);
+      expect(LelangRules.sisaWaktu(berakhirPada: batas, now: tepat), Duration.zero);
+      expect(LelangRules.sudahBerakhir(berakhirPada: batas, now: tepat), isTrue);
+
+      final sesudah = DateTime(2026, 12, 27, 10, 10, 1);
+      expect(LelangRules.sisaWaktu(berakhirPada: batas, now: sesudah), Duration.zero);
+      expect(LelangRules.sudahBerakhir(berakhirPada: batas, now: sesudah), isTrue);
+    });
+
+    test('waktu berakhir memakai konstanta durasi dan format tidak pernah negatif', () {
+      final buka = DateTime(2026, 12, 27, 10);
+      expect(
+        LelangRules.waktuBerakhirDari(buka),
+        buka.add(LelangRules.durasiLelang),
+      );
+      expect(LelangRules.waktuBerakhirDari(buka), DateTime(2026, 12, 27, 10, 10));
+      expect(formatSisaWaktu(LelangRules.durasiLelang), '10:00');
+      expect(formatSisaWaktu(const Duration(seconds: 59)), '00:59');
+      expect(formatSisaWaktu(Duration.zero), '00:00');
+      expect(formatSisaWaktu(const Duration(seconds: -5)), '00:00');
+    });
+
+    test('penawaran pada atau sesudah batas berakhir ditolak dengan pesan lelang berakhir', () {
+      final batas = DateTime(2026, 12, 27, 10, 10);
+      for (final waktu in [batas, batas.add(const Duration(seconds: 1))]) {
+        final pesan = LelangRules.validasiPenawaran(
+          status: LotStatus.lelangBerlangsung,
+          namaPembeli: 'Pak Ridwan',
+          hargaPerKg: 20000,
+          hargaAwalPerKg: 20000,
+          hargaTertinggi: null,
+          berakhirPada: batas,
+          now: waktu,
+        );
+        expect(pesan, isNotNull);
+        expect(pesan, contains('lelang sudah berakhir'));
+      }
+      expect(
+        LelangRules.validasiPenawaran(
+          status: LotStatus.lelangBerlangsung,
+          namaPembeli: 'Pak Ridwan',
+          hargaPerKg: 20000,
+          hargaAwalPerKg: 20000,
+          hargaTertinggi: null,
+          berakhirPada: batas,
+          now: batas.subtract(const Duration(seconds: 1)),
+        ),
+        isNull,
+      );
     });
 
     test('contoh Tongkol 100 kg persis: 20.000 diterima, 21.000 diterima, 21.500 ditolak', () {

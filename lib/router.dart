@@ -44,7 +44,10 @@ final GoRouter appRouter = GoRouter(
   routes: [
     GoRoute(
       path: '/lot-list',
-      pageBuilder: (context, state) => _tabPage(state, const LotListScreen()),
+      pageBuilder: (context, state) => _tabPage(
+        state,
+        LotListScreen(pesan: state.uri.queryParameters['pesan']),
+      ),
     ),
     GoRoute(
       path: '/lot-form',

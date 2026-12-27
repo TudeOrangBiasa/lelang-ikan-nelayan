@@ -154,6 +154,7 @@ class Lot {
     required this.status,
     required this.createdAt,
     this.closedAt,
+    this.berakhirPada,
     this.isDemo = false,
   });
 
@@ -168,6 +169,9 @@ class Lot {
   final LotStatus status;
   final DateTime createdAt;
   final DateTime? closedAt;
+
+  /// Batas waktu lelang. Null untuk lot yang belum dibuka; terisi saat buka lelang.
+  final DateTime? berakhirPada;
   final bool isDemo;
 
   factory Lot.fromMap(Map<String, Object?> m) => Lot(
@@ -182,6 +186,7 @@ class Lot {
         status: LotStatus.fromDb(m['status'] as String),
         createdAt: parseIso(m['createdAt']),
         closedAt: m['closedAt'] == null ? null : parseIso(m['closedAt']),
+        berakhirPada: m['berakhirPada'] == null ? null : parseIso(m['berakhirPada']),
         isDemo: ((m['is_demo'] as int?) ?? 0) == 1,
       );
 
@@ -197,6 +202,7 @@ class Lot {
         'status': status.dbValue,
         'createdAt': createdAt.toIso8601String(),
         'closedAt': closedAt?.toIso8601String(),
+        'berakhirPada': berakhirPada?.toIso8601String(),
         'is_demo': isDemo ? 1 : 0,
       };
 }
