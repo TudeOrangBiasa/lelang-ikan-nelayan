@@ -107,10 +107,10 @@ class LelangRepository {
     final namaBersih = nama.trim();
     final teleponBersih = _nullableTrim(telepon);
     final alamatBersih = _nullableTrim(alamat);
-    if (namaBersih.isEmpty) throw const AppException('Nama nelayan wajib diisi.');
-    if (namaBersih.length > 60) throw const AppException('Nama nelayan maksimal 60 karakter.');
-    if ((teleponBersih ?? '').length > 24) throw const AppException('Nomor telepon maksimal 24 karakter.');
-    if ((alamatBersih ?? '').length > 120) throw const AppException('Alamat maksimal 120 karakter.');
+    if (namaBersih.isEmpty) throw const AppException('Nama nelayan masih kosong. Isi nama nelayan, contoh: Budi Santoso.');
+    if (namaBersih.length > 60) throw const AppException('Nama nelayan terlalu panjang. Gunakan maksimal 60 karakter.');
+    if ((teleponBersih ?? '').length > 24) throw const AppException('Nomor telepon terlalu panjang. Gunakan maksimal 24 karakter.');
+    if ((alamatBersih ?? '').length > 120) throw const AppException('Alamat terlalu panjang. Gunakan maksimal 120 karakter.');
     try {
       final db = await _db;
       return await db.insert('nelayan', {
@@ -121,7 +121,7 @@ class LelangRepository {
         'is_demo': 0,
       });
     } on DatabaseException {
-      throw const AppException('Data nelayan gagal disimpan.');
+      throw const AppException('Data nelayan belum tersimpan. Periksa isian formulir lalu coba simpan lagi.');
     }
   }
 
@@ -129,10 +129,10 @@ class LelangRepository {
     final namaBersih = nama.trim();
     final teleponBersih = _nullableTrim(telepon);
     final alamatBersih = _nullableTrim(alamat);
-    if (namaBersih.isEmpty) throw const AppException('Nama nelayan wajib diisi.');
-    if (namaBersih.length > 60) throw const AppException('Nama nelayan maksimal 60 karakter.');
-    if ((teleponBersih ?? '').length > 24) throw const AppException('Nomor telepon maksimal 24 karakter.');
-    if ((alamatBersih ?? '').length > 120) throw const AppException('Alamat maksimal 120 karakter.');
+    if (namaBersih.isEmpty) throw const AppException('Nama nelayan masih kosong. Isi nama nelayan, contoh: Budi Santoso.');
+    if (namaBersih.length > 60) throw const AppException('Nama nelayan terlalu panjang. Gunakan maksimal 60 karakter.');
+    if ((teleponBersih ?? '').length > 24) throw const AppException('Nomor telepon terlalu panjang. Gunakan maksimal 24 karakter.');
+    if ((alamatBersih ?? '').length > 120) throw const AppException('Alamat terlalu panjang. Gunakan maksimal 120 karakter.');
     try {
       final db = await _db;
       final count = await db.update(
@@ -141,9 +141,9 @@ class LelangRepository {
         where: 'id = ?',
         whereArgs: [id],
       );
-      if (count == 0) throw const AppException('Nelayan tidak ditemukan.');
+      if (count == 0) throw const AppException('Data nelayan tidak ditemukan. Kembali ke tab Data lalu pilih nelayan dari daftar.');
     } on DatabaseException {
-      throw const AppException('Perubahan data nelayan gagal disimpan.');
+      throw const AppException('Perubahan data nelayan belum tersimpan. Periksa isian formulir lalu coba simpan lagi.');
     }
   }
 
@@ -163,13 +163,13 @@ class LelangRepository {
         if (lotCount > 0) '$lotCount lot',
       ];
       throw AppException(
-        'Nelayan tidak dapat dihapus karena masih memiliki ${bagian.join(' dan ')}.',
+        'Nelayan belum dapat dihapus karena masih memiliki ${bagian.join(' dan ')}. Hapus data terkait di tab Data terlebih dahulu.',
       );
     }
     try {
       await db.delete('nelayan', where: 'id = ?', whereArgs: [id]);
     } on DatabaseException {
-      throw const AppException('Nelayan tidak dapat dihapus karena masih berhubungan dengan data lain.');
+      throw const AppException('Nelayan belum dapat dihapus karena masih berhubungan dengan data lain. Hapus data terkait terlebih dahulu.');
     }
   }
 
@@ -192,15 +192,15 @@ class LelangRepository {
 
   Future<int> tambahKapal({required int nelayanId, required String nama, String? nomorLambung}) async {
     final namaBersih = nama.trim();
-    if (namaBersih.isEmpty) throw const AppException('Nama kapal wajib diisi.');
-    if (namaBersih.length > 80) throw const AppException('Nama kapal maksimal 80 karakter.');
+    if (namaBersih.isEmpty) throw const AppException('Nama kapal masih kosong. Isi nama kapal, contoh: KM Sinar Bahari.');
+    if (namaBersih.length > 80) throw const AppException('Nama kapal terlalu panjang. Gunakan maksimal 80 karakter.');
     final nomorBersih = _nullableTrim(nomorLambung);
     if ((nomorBersih ?? '').length > 40) {
-      throw const AppException('Nomor lambung maksimal 40 karakter.');
+      throw const AppException('Nomor lambung terlalu panjang. Gunakan maksimal 40 karakter.');
     }
     final db = await _db;
     final pemilik = await db.query('nelayan', where: 'id = ?', whereArgs: [nelayanId], limit: 1);
-    if (pemilik.isEmpty) throw const AppException('Nelayan pemilik kapal tidak ditemukan.');
+    if (pemilik.isEmpty) throw const AppException('Nelayan pemilik kapal tidak ditemukan. Pilih nelayan pemilik dari tab Data terlebih dahulu.');
     try {
       return await db.insert('kapal', {
         'nelayanId': nelayanId,
@@ -210,21 +210,21 @@ class LelangRepository {
         'is_demo': 0,
       });
     } on DatabaseException {
-      throw const AppException('Data kapal gagal disimpan.');
+      throw const AppException('Data kapal belum tersimpan. Periksa isian formulir lalu coba simpan lagi.');
     }
   }
 
   Future<void> ubahKapal(int id, {required int nelayanId, required String nama, String? nomorLambung}) async {
     final namaBersih = nama.trim();
-    if (namaBersih.isEmpty) throw const AppException('Nama kapal wajib diisi.');
-    if (namaBersih.length > 80) throw const AppException('Nama kapal maksimal 80 karakter.');
+    if (namaBersih.isEmpty) throw const AppException('Nama kapal masih kosong. Isi nama kapal, contoh: KM Sinar Bahari.');
+    if (namaBersih.length > 80) throw const AppException('Nama kapal terlalu panjang. Gunakan maksimal 80 karakter.');
     final nomorBersih = _nullableTrim(nomorLambung);
     if ((nomorBersih ?? '').length > 40) {
-      throw const AppException('Nomor lambung maksimal 40 karakter.');
+      throw const AppException('Nomor lambung terlalu panjang. Gunakan maksimal 40 karakter.');
     }
     final db = await _db;
     final existingRows = await db.query('kapal', where: 'id = ?', whereArgs: [id], limit: 1);
-    if (existingRows.isEmpty) throw const AppException('Kapal tidak ditemukan.');
+    if (existingRows.isEmpty) throw const AppException('Data kapal tidak ditemukan. Kembali ke tab Data lalu pilih kapal dari daftar.');
     final existing = Kapal.fromMap(existingRows.first);
     if (existing.nelayanId != nelayanId) {
       final lotCount = Sqflite.firstIntValue(
@@ -233,12 +233,12 @@ class LelangRepository {
           0;
       if (lotCount > 0) {
         throw AppException(
-          'Pemilik kapal tidak dapat diubah karena kapal sudah dipakai $lotCount lot.',
+          'Pemilik kapal tidak dapat diubah karena kapal sudah dipakai $lotCount lot. Pilih kembali pemilik awal untuk menyimpan perubahan.',
         );
       }
       final pemilikBaru =
           await db.query('nelayan', where: 'id = ?', whereArgs: [nelayanId], limit: 1);
-      if (pemilikBaru.isEmpty) throw const AppException('Nelayan pemilik kapal tidak ditemukan.');
+      if (pemilikBaru.isEmpty) throw const AppException('Nelayan pemilik kapal tidak ditemukan. Pilih nelayan pemilik dari tab Data terlebih dahulu.');
     }
     try {
       await db.update(
@@ -248,7 +248,7 @@ class LelangRepository {
         whereArgs: [id],
       );
     } on DatabaseException {
-      throw const AppException('Perubahan data kapal gagal disimpan.');
+      throw const AppException('Perubahan data kapal belum tersimpan. Periksa isian formulir lalu coba simpan lagi.');
     }
   }
 
@@ -259,12 +259,12 @@ class LelangRepository {
         ) ??
         0;
     if (lotCount > 0) {
-      throw AppException('Kapal tidak dapat dihapus karena sudah dipakai $lotCount lot.');
+      throw AppException('Kapal belum dapat dihapus karena sudah dipakai $lotCount lot. Hapus lot terkait terlebih dahulu.');
     }
     try {
       await db.delete('kapal', where: 'id = ?', whereArgs: [id]);
     } on DatabaseException {
-      throw const AppException('Kapal tidak dapat dihapus karena masih berhubungan dengan data lain.');
+      throw const AppException('Kapal belum dapat dihapus karena masih berhubungan dengan data lain. Hapus data terkait terlebih dahulu.');
     }
   }
 
@@ -298,14 +298,14 @@ class LelangRepository {
       'SELECT id FROM jenis_ikan WHERE nama = ? COLLATE NOCASE AND id != ? LIMIT 1',
       [nama, kecualiId ?? -1],
     );
-    if (rows.isNotEmpty) throw const AppException('Nama jenis ikan sudah terdaftar.');
+    if (rows.isNotEmpty) throw const AppException('Nama jenis ikan sudah terdaftar. Gunakan nama jenis ikan yang berbeda.');
   }
 
   Future<int> tambahJenisIkan({required String nama, required int hargaAwalPerKg}) async {
     final namaBersih = nama.trim();
-    if (namaBersih.isEmpty) throw const AppException('Nama jenis ikan wajib diisi.');
-    if (namaBersih.length > 40) throw const AppException('Nama jenis ikan maksimal 40 karakter.');
-    if (hargaAwalPerKg <= 0) throw const AppException('Harga awal wajib lebih besar dari 0.');
+    if (namaBersih.isEmpty) throw const AppException('Nama jenis ikan masih kosong. Isi nama jenis ikan, contoh: Tongkol.');
+    if (namaBersih.length > 40) throw const AppException('Nama jenis ikan terlalu panjang. Gunakan maksimal 40 karakter.');
+    if (hargaAwalPerKg <= 0) throw const AppException('Harga awal per kg masih kosong atau nol. Isi harga di atas 0, contoh: 20.000.');
     final db = await _db;
     await _pastikanNamaJenisUnik(db, namaBersih);
     try {
@@ -316,15 +316,15 @@ class LelangRepository {
         'is_demo': 0,
       });
     } on DatabaseException {
-      throw const AppException('Nama jenis ikan sudah terdaftar.');
+      throw const AppException('Nama jenis ikan sudah terdaftar. Gunakan nama jenis ikan yang berbeda.');
     }
   }
 
   Future<void> ubahJenisIkan(int id, {required String nama, required int hargaAwalPerKg}) async {
     final namaBersih = nama.trim();
-    if (namaBersih.isEmpty) throw const AppException('Nama jenis ikan wajib diisi.');
-    if (namaBersih.length > 40) throw const AppException('Nama jenis ikan maksimal 40 karakter.');
-    if (hargaAwalPerKg <= 0) throw const AppException('Harga awal wajib lebih besar dari 0.');
+    if (namaBersih.isEmpty) throw const AppException('Nama jenis ikan masih kosong. Isi nama jenis ikan, contoh: Tongkol.');
+    if (namaBersih.length > 40) throw const AppException('Nama jenis ikan terlalu panjang. Gunakan maksimal 40 karakter.');
+    if (hargaAwalPerKg <= 0) throw const AppException('Harga awal per kg masih kosong atau nol. Isi harga di atas 0, contoh: 20.000.');
     final db = await _db;
     await _pastikanNamaJenisUnik(db, namaBersih, kecualiId: id);
     try {
@@ -334,9 +334,9 @@ class LelangRepository {
         where: 'id = ?',
         whereArgs: [id],
       );
-      if (count == 0) throw const AppException('Jenis ikan tidak ditemukan.');
+      if (count == 0) throw const AppException('Data jenis ikan tidak ditemukan. Kembali ke tab Data lalu pilih jenis ikan dari daftar.');
     } on DatabaseException {
-      throw const AppException('Nama jenis ikan sudah terdaftar.');
+      throw const AppException('Nama jenis ikan sudah terdaftar. Gunakan nama jenis ikan yang berbeda.');
     }
   }
 
@@ -347,12 +347,12 @@ class LelangRepository {
         ) ??
         0;
     if (lotCount > 0) {
-      throw AppException('Jenis ikan tidak dapat dihapus karena sudah dipakai $lotCount lot.');
+      throw AppException('Jenis ikan belum dapat dihapus karena sudah dipakai $lotCount lot. Hapus lot terkait terlebih dahulu.');
     }
     try {
       await db.delete('jenis_ikan', where: 'id = ?', whereArgs: [id]);
     } on DatabaseException {
-      throw const AppException('Jenis ikan tidak dapat dihapus karena masih berhubungan dengan data lain.');
+      throw const AppException('Jenis ikan belum dapat dihapus karena masih berhubungan dengan data lain. Hapus data terkait terlebih dahulu.');
     }
   }
 
@@ -563,21 +563,21 @@ class LelangRepository {
 
   Future<void> _validasiLotForm(DatabaseExecutor db, LotFormData data) async {
     if (data.beratKg <= 0 || data.beratKg.isNaN || data.beratKg.isInfinite) {
-      throw const AppException('Berat wajib lebih besar dari 0.');
+      throw const AppException('Berat lot masih kosong atau nol. Isi berat di atas 0 kg, contoh: 100.');
     }
     final catatan = data.catatan?.trim();
     if (catatan != null && catatan.length > 120) {
-      throw const AppException('Catatan maksimal 120 karakter.');
+      throw const AppException('Catatan terlalu panjang. Gunakan maksimal 120 karakter.');
     }
     final nelayan = await db.query('nelayan', where: 'id = ?', whereArgs: [data.nelayanId], limit: 1);
-    if (nelayan.isEmpty) throw const AppException('Nelayan wajib dipilih.');
+    if (nelayan.isEmpty) throw const AppException('Nelayan belum dipilih. Pilih nelayan pada formulir lot terlebih dahulu.');
     final jenis = await db.query('jenis_ikan', where: 'id = ?', whereArgs: [data.jenisIkanId], limit: 1);
-    if (jenis.isEmpty) throw const AppException('Jenis ikan wajib dipilih.');
+    if (jenis.isEmpty) throw const AppException('Jenis ikan belum dipilih. Pilih jenis ikan pada formulir lot terlebih dahulu.');
     if (data.kapalId != null) {
       final kapal = await db.query('kapal', where: 'id = ?', whereArgs: [data.kapalId], limit: 1);
-      if (kapal.isEmpty) throw const AppException('Kapal yang dipilih tidak ditemukan.');
+      if (kapal.isEmpty) throw const AppException('Kapal terpilih tidak ditemukan. Pilih ulang kapal milik nelayan terpilih.');
       if ((kapal.first['nelayanId'] as int) != data.nelayanId) {
-        throw const AppException('Kapal yang dipilih bukan milik nelayan tersebut.');
+        throw const AppException('Kapal yang dipilih bukan milik nelayan tersebut. Pilih kapal milik nelayan terpilih.');
       }
     }
   }
@@ -605,7 +605,7 @@ class LelangRepository {
         'is_demo': 0,
       });
     } on DatabaseException {
-      throw const AppException('Lot gagal disimpan karena data relasi tidak valid.');
+      throw const AppException('Lot belum tersimpan. Periksa kembali nelayan, kapal, dan jenis ikan terpilih lalu coba simpan lagi.');
     }
   }
 
@@ -614,11 +614,11 @@ class LelangRepository {
     final db = await _db;
     await db.transaction((txn) async {
       final rows = await txn.query('lot', where: 'id = ?', whereArgs: [id], limit: 1);
-      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.');
       final existing = Lot.fromMap(rows.first);
       if (existing.status != LotStatus.siapLelang) {
         throw AppException(
-          'Lot hanya dapat diubah saat berstatus Siap Lelang. Status saat ini ${existing.status.label}.',
+          'Lot belum dapat diubah karena statusnya ${existing.status.label}. Ubah lot hanya untuk lot berstatus Siap Lelang.',
         );
       }
       await _validasiLotForm(txn, data);
@@ -648,7 +648,7 @@ class LelangRepository {
           whereArgs: [id, LotStatus.siapLelang.dbValue],
         );
       } on DatabaseException {
-        throw const AppException('Perubahan lot gagal disimpan karena data relasi tidak valid.');
+        throw const AppException('Perubahan lot belum tersimpan. Periksa kembali nelayan, kapal, dan jenis ikan terpilih lalu coba simpan lagi.');
       }
     }, exclusive: true);
   }
@@ -658,11 +658,11 @@ class LelangRepository {
     final db = await _db;
     await db.transaction((txn) async {
       final rows = await txn.query('lot', where: 'id = ?', whereArgs: [id], limit: 1);
-      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.');
       final existing = Lot.fromMap(rows.first);
       if (existing.status != LotStatus.siapLelang) {
         throw AppException(
-          'Lot hanya dapat dihapus saat berstatus Siap Lelang. Status saat ini ${existing.status.label}.',
+          'Lot belum dapat dihapus karena statusnya ${existing.status.label}. Hapus lot hanya untuk lot berstatus Siap Lelang.',
         );
       }
       try {
@@ -672,10 +672,10 @@ class LelangRepository {
           whereArgs: [id, LotStatus.siapLelang.dbValue],
         );
         if (dihapus != 1) {
-          throw const AppException('Lot hanya dapat dihapus saat berstatus Siap Lelang.');
+          throw const AppException('Lot belum dapat dihapus karena status lot bukan Siap Lelang. Hapus lot hanya untuk lot berstatus Siap Lelang.');
         }
       } on DatabaseException {
-        throw const AppException('Lot gagal dihapus karena masih memiliki data terkait.');
+        throw const AppException('Lot belum terhapus karena masih memiliki data terkait. Periksa kembali data penawaran lot ini terlebih dahulu.');
       }
     }, exclusive: true);
   }
@@ -687,13 +687,13 @@ class LelangRepository {
     final waktuBuka = now ?? DateTime.now();
     await db.transaction((txn) async {
       final rows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
-      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      if (rows.isEmpty) throw const AppException('Lot tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.');
       final lot = Lot.fromMap(rows.first);
       if (lot.status != LotStatus.siapLelang) {
         if (lot.status == LotStatus.lelangBerlangsung) {
-          throw const AppException('Lelang sudah dibuka dan tidak dapat diperpanjang.');
+          throw const AppException('Lelang untuk lot ini sudah dibuka dan tidak dapat diperpanjang. Catat penawaran pada lelang yang berjalan ini.');
         }
-        throw const AppException('Hanya lot berstatus Siap Lelang yang dapat dibuka.');
+        throw const AppException('Lelang belum dapat dibuka karena status lot bukan Siap Lelang. Buka lelang hanya untuk lot berstatus Siap Lelang.');
       }
       final diubah = await txn.update(
         'lot',
@@ -705,7 +705,7 @@ class LelangRepository {
         whereArgs: [lotId, LotStatus.siapLelang.dbValue],
       );
       if (diubah != 1) {
-        throw const AppException('Hanya lot berstatus Siap Lelang yang dapat dibuka.');
+        throw const AppException('Lelang belum dapat dibuka karena status lot bukan Siap Lelang. Buka lelang hanya untuk lot berstatus Siap Lelang.');
       }
     }, exclusive: true);
   }
@@ -720,7 +720,7 @@ class LelangRepository {
     final sekarang = now ?? DateTime.now();
     final (penawaranId, pesan) = await db.transaction<(int?, String?)>((txn) async {
       final lotRows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
-      if (lotRows.isEmpty) return (null, 'Lot tidak ditemukan.');
+      if (lotRows.isEmpty) return (null, 'Lot tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.');
       final lot = Lot.fromMap(lotRows.first);
       final bidRows = await txn.query('penawaran', where: 'lotId = ?', whereArgs: [lotId]);
       final bids = bidRows.map(Penawaran.fromMap).toList();
@@ -765,10 +765,10 @@ class LelangRepository {
     final db = await _db;
     return db.transaction((txn) async {
       final lotRows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
-      if (lotRows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      if (lotRows.isEmpty) throw const AppException('Lot tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.');
       final lot = Lot.fromMap(lotRows.first);
       if (lot.status != LotStatus.lelangBerlangsung) {
-        throw const AppException('Hanya lelang yang sedang berlangsung dapat ditutup.');
+        throw const AppException('Lelang belum dapat ditutup karena status lot bukan Lelang Berlangsung. Tutup lelang yang sedang berlangsung dari detail lot.');
       }
       final (_, hasil) = await _finalisasiPenutupan(txn, lot, closedAt: now ?? DateTime.now());
       return hasil;
@@ -785,15 +785,15 @@ class LelangRepository {
     final db = await _db;
     return db.transaction((txn) async {
       final lotRows = await txn.query('lot', where: 'id = ?', whereArgs: [lotId], limit: 1);
-      if (lotRows.isEmpty) throw const AppException('Lot tidak ditemukan.');
+      if (lotRows.isEmpty) throw const AppException('Lot tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.');
       final lot = Lot.fromMap(lotRows.first);
       if (lot.status != LotStatus.menungguBayar) {
-        throw const AppException('Pembayaran hanya dapat dicatat untuk lot berstatus Menunggu Bayar.');
+        throw const AppException('Pembayaran belum dapat dicatat karena status lot bukan Menunggu Bayar. Catat pembayaran dari Hasil Lelang.');
       }
       final hasilRows =
           await txn.query('hasil_lelang', where: 'lotId = ?', whereArgs: [lotId], limit: 1);
       if (hasilRows.isEmpty) {
-        throw const AppException('Hasil lelang untuk lot ini tidak ditemukan.');
+        throw const AppException('Hasil lelang lot ini tidak ditemukan. Tutup lelang berpenawaran terlebih dahulu untuk membuat hasil lelang.');
       }
       final refBersih = _nullableTrim(nomorReferensi);
       final now = DateTime.now();

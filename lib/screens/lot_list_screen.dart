@@ -199,10 +199,20 @@ class _LotListContent extends StatelessWidget {
             EmptyState(
               key: const ValueKey('lot-list-kosong'),
               icon: lots.isEmpty ? Icons.inbox_outlined : Icons.search_off_rounded,
-              title: lots.isEmpty ? 'Belum ada lot' : 'Lot tidak ditemukan',
+              title: lots.isEmpty
+                  ? 'Belum ada lot'
+                  : (q.isNotEmpty ? 'Tidak ada lot yang cocok' : 'Tidak ada lot pada filter ini'),
               message: lots.isEmpty
-                  ? 'Ketuk tombol Catat Lot di kanan bawah untuk mulai mencatat lot pertama.'
-                  : 'Ubah pencarian atau filter status untuk melihat lot lain.',
+                  ? 'Lot adalah satu hasil tangkapan nelayan yang siap dilelang di TPI. Catat lot pertama lewat tombol Catat Lot Baru di kanan bawah.'
+                  : q.isNotEmpty
+                      ? 'Tidak ada lot untuk pencarian "${query.trim()}". Hapus pencarian untuk melihat semua lot.'
+                      : 'Tidak ada lot berstatus ${filter!.label}. Tampilkan semua lot untuk melihat lot lain.',
+              actionLabel: lots.isEmpty
+                  ? null
+                  : (q.isNotEmpty ? 'Hapus Pencarian' : 'Tampilkan Semua Lot'),
+              onAction: lots.isEmpty
+                  ? null
+                  : (q.isNotEmpty ? searchController.clear : () => onFilterChanged(null)),
             )
           else
             for (var i = 0; i < terfilter.length; i++) ...[
@@ -560,7 +570,7 @@ class _SearchBoxState extends State<_SearchBox> {
                       height: 1.3,
                     ),
                     decoration: const InputDecoration.collapsed(
-                      hintText: 'Cari jenis ikan, nelayan, atau kapal',
+                      hintText: 'Contoh: Tongkol',
                       hintStyle: TextStyle(
                         fontSize: AppFontSizes.label,
                         fontWeight: FontWeight.w400,
@@ -575,7 +585,7 @@ class _SearchBoxState extends State<_SearchBox> {
                 Padding(
                   padding: const EdgeInsets.only(left: AppSpacing.sp2),
                   child: PressableScale(
-                    semanticLabel: 'Hapus pencarian',
+                    semanticLabel: 'Hapus Pencarian',
                     pressedScale: 0.94,
                     onTap: widget.controller.clear,
                     child: const SizedBox(
@@ -615,7 +625,7 @@ class _CatatLotFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PressableScale(
-      semanticLabel: 'Catat Lot baru',
+      semanticLabel: 'Catat Lot Baru',
       pressedScale: 0.96,
       onTap: onTap,
       child: SizedBox(

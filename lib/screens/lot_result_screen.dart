@@ -23,7 +23,7 @@ class LotResultScreen extends ConsumerWidget {
     if (id == null) {
       return RouteErrorScreen(
         title: 'Hasil dan Pembayaran',
-        message: 'Id lot "${rawId ?? ''}" tidak valid. Pilih lot dari Daftar Lot.',
+        message: 'Lot "${rawId ?? ''}" tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.',
         onBack: () => context.go('/lot-list'),
       );
     }
@@ -81,7 +81,7 @@ class LotResultScreen extends ConsumerWidget {
     if (view == null) {
       return RouteErrorScreen(
         title: 'Hasil dan Pembayaran',
-        message: 'Lot dengan id $id tidak ditemukan.',
+        message: 'Lot dengan id $id tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.',
         onBack: () => context.go('/lot-list'),
       );
     }
@@ -157,9 +157,9 @@ class _LotResultBodyState extends ConsumerState<_LotResultBody> {
       initialDate: _tanggalBayar.isAfter(hariIni) ? hariIni : _tanggalBayar,
       firstDate: DateTime(2000),
       lastDate: hariIni,
-      helpText: 'Pilih tanggal bayar',
+      helpText: 'Pilih Tanggal Bayar',
       cancelText: 'Batal',
-      confirmText: 'Pilih',
+      confirmText: 'Pilih Tanggal Bayar',
     );
     if (dipilih == null || !mounted) return;
     setState(() => _tanggalBayar = dateOnly(dipilih));
@@ -185,7 +185,7 @@ class _LotResultBodyState extends ConsumerState<_LotResultBody> {
       message: dialogText(
         'Total bayar pembeli $total akan dicatat lunas penuh dengan metode ${_metode!.label}. Pencatatan ini tidak dapat diubah.',
       ),
-      confirmLabel: 'Catat Lunas',
+      confirmLabel: 'Catat Pembayaran Lunas',
       confirmKey: const ValueKey('dialog-konfirmasi-lunas'),
     );
     if (!ya || !mounted) return;

@@ -580,6 +580,6 @@ Future<void> showErrorDialog(BuildContext context, Object error, {String title =
   return showInfoDialog(
     context,
     title: title,
-    message: dialogText(errorMessage(error) ?? 'Terjadi kesalahan. Silakan coba lagi.'),
+    message: dialogText(errorMessage(error) ?? 'Aksi belum berhasil. Periksa kembali lalu coba lagi.'),
   );
 }

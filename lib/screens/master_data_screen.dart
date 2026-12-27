@@ -199,9 +199,9 @@ class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
 
     final labelTambah = 'Tambah ${_segmen == MasterSegmen.jenisIkan ? 'Jenis Ikan' : _segmen.label}';
     final kosong = switch (_segmen) {
-      MasterSegmen.nelayan => 'Belum ada nelayan.',
-      MasterSegmen.kapal => 'Belum ada kapal.',
-      MasterSegmen.jenisIkan => 'Belum ada jenis ikan.',
+      MasterSegmen.nelayan => 'Belum ada nelayan. Nelayan dipakai sebagai pemilik lot dan kapal pada formulir. Tambahkan nelayan pertama lewat Tambah Nelayan di bawah.',
+      MasterSegmen.kapal => 'Belum ada kapal. Kapal terdaftar dapat dipilih pada formulir lot sesuai pemiliknya. Tambahkan kapal pertama lewat Tambah Kapal di bawah.',
+      MasterSegmen.jenisIkan => 'Belum ada jenis ikan. Jenis ikan menentukan nama dan harga awal per kg pada lot baru. Tambahkan jenis ikan pertama lewat Tambah Jenis Ikan di bawah.',
     };
 
     return SingleChildScrollView(
@@ -282,10 +282,10 @@ class _MasterDataScreenState extends ConsumerState<MasterDataScreen> {
         context,
         title: 'Matikan Mode Demo?',
         message: dialogText(
-          'Data contoh yang dimuat Mode Demo akan dihapus, termasuk penawaran dan hasilnya. '
-          'Data buatan pengguna tetap disimpan. Data master contoh yang masih dipakai data pengguna juga dipertahankan.',
+          'Data contoh Mode Demo akan dihapus, termasuk penawaran dan hasilnya; data master contoh yang masih dipakai data pengguna dipertahankan. '
+          'Data buatan pengguna tetap disimpan.',
         ),
-        confirmLabel: 'Hapus Data Demo',
+        confirmLabel: 'Matikan Mode Demo',
         destructive: true,
         confirmKey: const ValueKey('mode-demo-confirm'),
         cancelKey: const ValueKey('mode-demo-cancel'),
@@ -379,7 +379,7 @@ class _ModeDemoSection extends StatelessWidget {
                 value: status,
                 toggled: aktif,
                 enabled: dapatDiubah,
-                hint: aktif ? 'Matikan mode demo' : 'Nyalakan mode demo',
+                hint: aktif ? 'Matikan Mode Demo' : 'Nyalakan Mode Demo',
                 onTap: dapatDiubah ? () => onChanged(!aktif) : null,
                 child: AppFocusRing(
                   enabled: dapatDiubah,
@@ -654,28 +654,28 @@ class _MasterFormSheetState extends ConsumerState<_MasterFormSheet> {
     switch (widget.segmen) {
       case MasterSegmen.nelayan:
         if (nama.isEmpty) {
-          errNama = 'Nama nelayan wajib diisi.';
+          errNama = 'Nama nelayan masih kosong. Isi nama nelayan, contoh: Budi Santoso.';
         } else if (nama.length > 60) {
-          errNama = 'Nama nelayan maksimal 60 karakter.';
+          errNama = 'Nama nelayan terlalu panjang. Gunakan maksimal 60 karakter.';
         }
       case MasterSegmen.kapal:
         if (nama.isEmpty) {
-          errNama = 'Nama kapal wajib diisi.';
+          errNama = 'Nama kapal masih kosong. Isi nama kapal, contoh: KM Sinar Bahari.';
         } else if (nama.length > 80) {
-          errNama = 'Nama kapal maksimal 80 karakter.';
+          errNama = 'Nama kapal terlalu panjang. Gunakan maksimal 80 karakter.';
         }
         if (_nomorLambung.text.trim().length > 40) {
-          errNomor = 'Nomor lambung maksimal 40 karakter.';
+          errNomor = 'Nomor lambung terlalu panjang. Gunakan maksimal 40 karakter.';
         }
-        if (_pemilikId == null) errPemilik = 'Nelayan pemilik wajib dipilih.';
+        if (_pemilikId == null) errPemilik = 'Nelayan pemilik belum dipilih. Pilih nelayan pemilik kapal terlebih dahulu.';
       case MasterSegmen.jenisIkan:
         if (nama.isEmpty) {
-          errNama = 'Nama jenis ikan wajib diisi.';
+          errNama = 'Nama jenis ikan masih kosong. Isi nama jenis ikan, contoh: Tongkol.';
         } else if (nama.length > 40) {
-          errNama = 'Nama jenis ikan maksimal 40 karakter.';
+          errNama = 'Nama jenis ikan terlalu panjang. Gunakan maksimal 40 karakter.';
         }
         final harga = parseHarga(_harga.text);
-        if (harga == null || harga <= 0) errHarga = 'Harga awal wajib lebih besar dari 0.';
+        if (harga == null || harga <= 0) errHarga = 'Harga awal per kg masih kosong atau nol. Isi harga di atas 0, contoh: 20.000.';
     }
     setState(() {
       _errNama = errNama;
@@ -750,12 +750,13 @@ class _MasterFormSheetState extends ConsumerState<_MasterFormSheet> {
   Future<void> _hapus() async {
     if (_saving || _deleting) return;
     final label = widget.segmen == MasterSegmen.jenisIkan ? 'jenis ikan' : widget.segmen.label.toLowerCase();
+    final labelJudul = 'Hapus ${widget.segmen.label}';
     final nama = _nama.text.trim();
     final yakin = await showConfirmDialog(
       context,
-      title: 'Hapus $label?',
+      title: '$labelJudul?',
       message: dialogText('Data $label "$nama" akan dihapus permanen dan tidak dapat dikembalikan.'),
-      confirmLabel: 'Hapus',
+      confirmLabel: labelJudul,
       destructive: true,
       confirmKey: const ValueKey('dialog-hapus-master'),
     );
@@ -803,7 +804,7 @@ class _MasterFormSheetState extends ConsumerState<_MasterFormSheet> {
             if (_modeUbah) ...[
               TextActionButton(
                 key: const ValueKey('master-sheet-hapus'),
-                label: 'Hapus',
+                label: 'Hapus ${widget.segmen.label}',
                 padding: EdgeInsets.zero,
                 color: AppColors.merahTeks,
                 onPressed: _saving || _deleting ? null : _hapus,
@@ -814,7 +815,7 @@ class _MasterFormSheetState extends ConsumerState<_MasterFormSheet> {
               flex: _modeUbah ? 1 : 99,
               child: PrimaryButton(
                 key: const ValueKey('master-sheet-simpan'),
-                label: _modeUbah ? 'Simpan Perubahan' : 'Simpan',
+                label: _modeUbah ? 'Simpan Perubahan' : 'Simpan ${widget.segmen.label}',
                 busy: _saving,
                 onPressed: _saving || _deleting ? null : _simpan,
               ),

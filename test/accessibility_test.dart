@@ -447,7 +447,7 @@ void main() {
     expect(label.style?.fontWeight, FontWeight.w600);
 
     final field = tester.widget<TextField>(find.byKey(const ValueKey('lot-cari')));
-    expect(field.decoration?.hintText, 'Cari jenis ikan, nelayan, atau kapal');
+    expect(field.decoration?.hintText, 'Contoh: Tongkol');
     expect(find.byType(FittedBox), findsNothing);
     expect(find.bySemanticsLabel('Cari lot berdasarkan jenis ikan, nelayan, atau kapal'), findsOneWidget);
 
@@ -458,7 +458,7 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('lot-cari')), 'Tongkol');
     await tester.pumpAndSettle();
-    final clear = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Hapus pencarian');
+    final clear = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Hapus Pencarian');
     expect(clear, findsOneWidget);
     expect(tester.getSize(clear), const Size(48, 48));
     final fieldRect = tester.getRect(find.byKey(const ValueKey('lot-cari')));
@@ -1157,7 +1157,7 @@ void main() {
     expect(find.widgetWithText(SelectableText, 'Pilih nelayan'), findsOneWidget);
     expect(find.widgetWithText(SelectableText, 'Tanpa kapal terdaftar'), findsOneWidget);
     expect(find.ancestor(of: find.textContaining('Harga awal muncul'), matching: find.byType(SelectionArea)), findsOneWidget);
-    expect(find.ancestor(of: find.text('Dalam kilogram.'), matching: find.byType(SelectionArea)), findsOneWidget);
+    expect(find.ancestor(of: find.text('Berat dipakai untuk estimasi harga awal lot.'), matching: find.byType(SelectionArea)), findsOneWidget);
 
     await tester.tap(find.widgetWithText(SelectableText, 'Pilih nelayan'));
     await tester.pumpAndSettle();
@@ -1243,7 +1243,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.ancestor(of: find.text('Budi Santoso'), matching: find.byType(SelectionArea)), findsOneWidget);
     expect(find.ancestor(of: find.text('Rp2.145.000'), matching: find.byType(SelectionArea)), findsOneWidget);
-    expect(find.ancestor(of: find.text('Belum ada lot Lunas pada periode ini.'), matching: find.byType(SelectionArea)), findsOneWidget);
+    expect(find.ancestor(of: find.text('Nilai lelang dan retribusi nelayan muncul setelah pembayaran lunas tercatat.'), matching: find.byType(SelectionArea)), findsOneWidget);
 
     final strip = find.byKey(const ValueKey('report-belum-dibayar-1'));
     await tester.ensureVisible(strip);
@@ -1276,7 +1276,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Catat Lot baru'), findsOneWidget);
+    expect(find.bySemanticsLabel('Catat Lot Baru'), findsOneWidget);
     expect(find.byKey(const ValueKey('lot-catat')), findsOneWidget);
     final catat = find.byKey(const ValueKey('lot-catat'));
     Focus.of(tester.element(catat)).requestFocus();
@@ -1405,10 +1405,10 @@ void main() {
     expect(hasFocusRing(tester), isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(find.text('Tutup Lelang?'), findsOneWidget);
+    expect(find.text('Tutup Lelang Lot #01?'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('Tutup Lelang?'), findsNothing);
+    expect(find.text('Tutup Lelang Lot #01?'), findsNothing);
 
     fDestruktif.requestFocus();
     await tester.pumpAndSettle();

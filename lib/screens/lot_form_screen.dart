@@ -23,7 +23,7 @@ class LotFormScreen extends ConsumerWidget {
     if (rawId != null && editId == null) {
       return RouteErrorScreen(
         title: 'Form Lot',
-        message: 'Id lot "$rawId" tidak valid.',
+        message: 'Lot "$rawId" tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.',
         onBack: () => context.go('/lot-list'),
       );
     }
@@ -86,7 +86,7 @@ class LotFormScreen extends ConsumerWidget {
     if (editId != null && existing == null) {
       return RouteErrorScreen(
         title: 'Ubah Lot',
-        message: 'Lot dengan id $editId tidak ditemukan.',
+        message: 'Lot dengan id $editId tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.',
         onBack: () => context.go('/lot-list'),
       );
     }
@@ -95,7 +95,7 @@ class LotFormScreen extends ConsumerWidget {
       final lotId = existing.lot.id;
       return RouteErrorScreen(
         title: 'Ubah Lot',
-        message: 'Lot hanya dapat diubah saat berstatus Siap Lelang. Status saat ini $statusSaatIni.',
+        message: 'Lot belum dapat diubah karena statusnya $statusSaatIni. Ubah lot hanya untuk lot berstatus Siap Lelang.',
         onBack: () => context.go('/lot-detail/$lotId'),
         backLabel: 'Kembali ke Detail Lot',
       );
@@ -350,9 +350,9 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
       initialDate: _tanggalTangkap,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100, 12, 31),
-      helpText: 'Pilih tanggal tangkap',
+      helpText: 'Pilih Tanggal Tangkap',
       cancelText: 'Batal',
-      confirmText: 'Pilih',
+      confirmText: 'Pilih Tanggal Tangkap',
     );
     if (dipilih == null || !mounted) return;
     setState(() {
@@ -363,18 +363,18 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
   }
 
   bool _validasi() {
-    final errNelayan = _nelayanId == null ? 'Nelayan wajib dipilih.' : null;
-    final errJenis = _jenisId == null ? 'Jenis ikan wajib dipilih.' : null;
+    final errNelayan = _nelayanId == null ? 'Nelayan belum dipilih. Pilih nelayan pada formulir lot terlebih dahulu.' : null;
+    final errJenis = _jenisId == null ? 'Jenis ikan belum dipilih. Pilih jenis ikan pada formulir lot terlebih dahulu.' : null;
     final beratTeks = _berat.text.trim();
     final berat = parseBerat(beratTeks);
     String? errBerat;
     if (beratTeks.isEmpty) {
-      errBerat = 'Berat wajib diisi.';
+      errBerat = 'Berat masih kosong. Isi berat lot, contoh: 100.';
     } else if (berat == null || berat <= 0) {
-      errBerat = 'Berat wajib lebih besar dari 0.';
+      errBerat = 'Berat lot masih kosong atau nol. Isi berat di atas 0 kg, contoh: 100.';
     }
     final catatan = _catatan.text.trim();
-    final errCatatan = catatan.length > 120 ? 'Catatan maksimal 120 karakter.' : null;
+    final errCatatan = catatan.length > 120 ? 'Catatan terlalu panjang. Gunakan maksimal 120 karakter.' : null;
     setState(() {
       _errNelayan = errNelayan;
       _errJenis = errJenis;
@@ -431,7 +431,7 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
     if (_dirty) {
       final buang = await showConfirmDialog(
         context,
-        title: 'Buang perubahan?',
+        title: 'Buang Perubahan?',
         message: dialogText('Isian formulir lot yang belum disimpan akan hilang.'),
         confirmLabel: 'Buang Perubahan',
         cancelLabel: 'Tetap Mengisi',
@@ -601,7 +601,7 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
                               label: 'Berat (kg)',
                               controller: _berat,
                               hintText: 'Contoh: 100',
-                              helperText: 'Dalam kilogram.',
+                              helperText: 'Berat dipakai untuk estimasi harga awal lot.',
                               errorText: _errBerat,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               textInputAction: TextInputAction.next,
@@ -681,7 +681,7 @@ class _LotFormBodyState extends ConsumerState<_LotFormBody> {
                                 ),
                               ),
                               controller: _catatan,
-                              hintText: 'Tambahkan catatan singkat',
+                              hintText: 'Contoh: Hasil tangkapan pagi',
                               errorText: _errCatatan,
                               minLines: 1,
                               maxLines: null,

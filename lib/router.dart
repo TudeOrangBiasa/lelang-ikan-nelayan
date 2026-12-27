@@ -87,7 +87,7 @@ final GoRouter appRouter = GoRouter(
   ],
   errorBuilder: (context, state) => RouteErrorPage(
     title: 'Halaman tidak ditemukan',
-    message: 'Alamat ${state.uri} tidak dikenali oleh aplikasi.',
+    message: 'Alamat ${state.uri} tidak dikenali aplikasi. Kembali ke Daftar Lot lalu pilih layar dari navigasi aplikasi.',
     onBack: () => context.go('/lot-list'),
   ),
 );

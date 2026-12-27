@@ -28,7 +28,7 @@ class LotDetailScreen extends ConsumerWidget {
     if (id == null) {
       return RouteErrorScreen(
         title: 'Detail Lot',
-        message: 'Id lot "${rawId ?? ''}" tidak valid. Pilih lot dari Daftar Lot.',
+        message: 'Lot "${rawId ?? ''}" tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.',
         onBack: () => context.go('/lot-list'),
       );
     }
@@ -87,7 +87,7 @@ class LotDetailScreen extends ConsumerWidget {
     if (view == null) {
       return RouteErrorScreen(
         title: 'Detail Lot',
-        message: 'Lot dengan id $id tidak ditemukan. Mungkin data sudah berubah.',
+        message: 'Lot dengan id $id tidak ditemukan. Kembali ke Daftar Lot lalu pilih lot dari daftar.',
         onBack: () => context.go('/lot-list'),
       );
     }
@@ -244,11 +244,11 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
     if (winner == null) {
       final ya = await showConfirmDialog(
         context,
-        title: 'Tutup Lelang Tanpa Penjualan',
+        title: 'Tutup Lelang Tanpa Penjualan?',
         message: dialogText(
           'Belum ada penawaran untuk lot ini. Lot akan berakhir Tidak Terjual dan tidak dapat dilelang ulang.',
         ),
-        confirmLabel: 'Ya, Tutup Tanpa Penjualan',
+        confirmLabel: 'Tutup Tanpa Penjualan',
         destructive: true,
         confirmKey: const ValueKey('dialog-tutup-tanpa-penjualan'),
       );
@@ -263,7 +263,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
     );
     final ya = await showConfirmDialog(
       context,
-      title: 'Tutup Lelang?',
+      title: 'Tutup Lelang ${formatKodeLot(widget.view.lot.id)}?',
       message: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -885,7 +885,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
       children: [
         if (!keyboardOpen) ...[
           const Text(
-            'Masukkan penawaran',
+            'Masukkan Penawaran',
             style: TextStyle(
               fontSize: AppFontSizes.isi,
               fontWeight: FontWeight.w600,
@@ -904,7 +904,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
                 key: const ValueKey('bid-nama'),
                 label: 'Nama penawar',
                 controller: _namaCtrl,
-                hintText: 'Nama pembeli',
+                hintText: 'Contoh: Pak Ridwan',
                 minLines: 1,
                 maxLines: null,
                 minHeight: AppSizes.sentuhMin,
@@ -926,7 +926,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
                 key: const ValueKey('bid-harga'),
                 label: 'Harga per kg (Rp)',
                 controller: _hargaCtrl,
-                hintText: '0',
+                hintText: '25.000',
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
                 inputFormatters: const [RibuanInputFormatter(maksDigit: 12)],
@@ -1141,7 +1141,7 @@ class _LotDetailBodyState extends ConsumerState<_LotDetailBody> {
     return const Padding(
       padding: EdgeInsets.symmetric(vertical: AppSpacing.sp2),
       child: Text(
-        'Lot ditutup tanpa penawaran. Buat lot baru bila hasil tangkapan yang sama ingin dilelang ulang.',
+        'Lot ditutup tanpa penawaran. Catat lot baru bila hasil tangkapan yang sama ingin dilelang ulang.',
         style: TextStyle(
           fontSize: AppFontSizes.keterangan,
           fontWeight: FontWeight.w400,
@@ -1474,7 +1474,7 @@ class _HistoryCardState extends State<_HistoryCard> {
             const Padding(
               padding: EdgeInsets.only(top: AppSpacing.sp2, bottom: AppSpacing.sp3),
               child: Text(
-                'Belum ada penawaran.',
+                'Daftar ini terisi dari penawaran yang dicatat selama lelang berlangsung.',
                 key: ValueKey('detail-riwayat-kosong'),
                 style: TextStyle(
                   fontSize: AppFontSizes.keterangan,

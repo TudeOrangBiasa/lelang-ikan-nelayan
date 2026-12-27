@@ -1700,7 +1700,7 @@ class ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pesan = error is AppException ? (error as AppException).message : error.toString();
+    final pesan = error is AppException ? (error as AppException).message : 'Muatan data belum berhasil. Ketuk Coba Lagi untuk memuat ulang data.';
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.sp4),
       child: Column(

@@ -127,7 +127,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lot-list-kosong')), findsOneWidget);
     expect(find.text('Belum ada lot'), findsOneWidget);
-    expect(find.text('Ketuk tombol Catat Lot di kanan bawah untuk mulai mencatat lot pertama.'), findsOneWidget);
+    expect(find.text('Lot adalah satu hasil tangkapan nelayan yang siap dilelang di TPI. Catat lot pertama lewat tombol Catat Lot Baru di kanan bawah.'), findsOneWidget);
     expect(find.byKey(const ValueKey('lot-catat')), findsOneWidget);
     expect(tester.getBottomLeft(find.byKey(const ValueKey('lot-catat'))).dy, lessThan(844));
     expect(find.byKey(const ValueKey('lot-cari')), findsNothing);
@@ -227,7 +227,7 @@ void main() {
     expect(wrapper.properties.value, 'Menyala');
     expect(wrapper.properties.toggled, isTrue);
     expect(wrapper.properties.enabled, isTrue);
-    expect(wrapper.properties.hint, 'Matikan mode demo');
+    expect(wrapper.properties.hint, 'Matikan Mode Demo');
     expect(wrapper.properties.onTap, isNotNull);
     final switchSize = tester.getSize(switchFinder);
     expect(switchSize.width, greaterThanOrEqualTo(48));
@@ -303,7 +303,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('lot-list-kosong')), findsOneWidget);
     expect(find.text('Belum ada lot'), findsOneWidget);
-    expect(find.text('Ketuk tombol Catat Lot di kanan bawah untuk mulai mencatat lot pertama.'), findsOneWidget);
+    expect(find.text('Lot adalah satu hasil tangkapan nelayan yang siap dilelang di TPI. Catat lot pertama lewat tombol Catat Lot Baru di kanan bawah.'), findsOneWidget);
     final emptyCard = tester.getRect(find.byKey(const ValueKey('lot-list-kosong')));
     expect(emptyCard.left, greaterThanOrEqualTo(AppSpacing.tepiHalaman));
     expect(emptyCard.right, lessThanOrEqualTo(320 - AppSpacing.tepiHalaman + 0.01));

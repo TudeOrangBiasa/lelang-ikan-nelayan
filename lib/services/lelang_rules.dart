@@ -54,16 +54,16 @@ class LelangRules {
     if (berakhirPada != null &&
         now != null &&
         sudahBerakhir(berakhirPada: berakhirPada, now: now)) {
-      return 'Penawaran ditolak karena lelang sudah berakhir.';
+      return 'Penawaran belum tercatat karena lelang sudah berakhir. Buka Hasil Lelang untuk memeriksa penawaran terakhir.';
     }
     if (status != LotStatus.lelangBerlangsung) {
-      return 'Penawaran hanya diterima saat Lelang Berlangsung.';
+      return 'Penawaran belum dapat dicatat karena status lot bukan Lelang Berlangsung. Buka Lelang terlebih dahulu lalu catat penawaran.';
     }
-    if (namaPembeli.trim().isEmpty) return 'Nama penawar wajib diisi.';
-    if (hargaPerKg == null || hargaPerKg <= 0) return 'Harga penawaran wajib lebih besar dari 0.';
+    if (namaPembeli.trim().isEmpty) return 'Nama penawar masih kosong. Isi nama penawar, contoh: Pak Ridwan.';
+    if (hargaPerKg == null || hargaPerKg <= 0) return 'Harga penawaran masih kosong atau nol. Isi harga di atas 0 per kg, contoh: 25.000.';
     final minimal = minimumPenawaran(hargaAwalPerKg: hargaAwalPerKg, hargaTertinggi: hargaTertinggi);
     if (hargaPerKg < minimal) {
-      return 'Penawaran ditolak. Minimal sah ${formatRupiah(minimal)} per kg.';
+      return 'Penawaran belum mencapai minimal sah ${formatRupiah(minimal)} per kg. Catat penawaran minimal ${formatRupiah(minimal)} per kg.';
     }
     return null;
   }
@@ -109,13 +109,13 @@ class LelangRules {
     required DateTime? tanggalBayar,
     required DateTime now,
   }) {
-    if (metode == null) return 'Metode pembayaran wajib dipilih.';
+    if (metode == null) return 'Metode pembayaran belum dipilih. Pilih Tunai atau Transfer untuk mencatat pembayaran lunas.';
     if (metode == MetodePembayaran.transfer && (nomorReferensi ?? '').length > 40) {
-      return 'Nomor referensi maksimal 40 karakter.';
+      return 'Nomor referensi terlalu panjang. Gunakan maksimal 40 karakter.';
     }
-    if (tanggalBayar == null) return 'Tanggal bayar wajib diisi.';
+    if (tanggalBayar == null) return 'Tanggal bayar belum dipilih. Pilih tanggal bayar pada formulir pembayaran.';
     if (dateOnly(tanggalBayar).isAfter(dateOnly(now))) {
-      return 'Tanggal bayar tidak boleh masa depan.';
+      return 'Tanggal bayar melewati hari ini. Pilih tanggal bayar hari ini atau sebelumnya.';
     }
     return null;
   }

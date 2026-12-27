@@ -210,10 +210,12 @@ class _ReportContent extends StatelessWidget {
           AppCard(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.insetKartu, vertical: AppSpacing.sp1),
             child: laporan.baris.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.sp5),
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sp5),
                     child: Text(
-                      'Belum ada penerimaan pada periode ini.',
+                      laporan.periode == PeriodeLaporan.semua
+                          ? 'Belum ada penerimaan untuk semua periode. Penerimaan akan muncul di sini setelah ada lot Lunas yang tercatat.'
+                          : 'Belum ada penerimaan pada periode ${laporan.periode.label}. Pilih Semua Periode pada pil Periode di atas untuk melihat penerimaan periode lain.',
                       key: ValueKey('report-kosong'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -413,7 +415,7 @@ class _NelayanReportBlock extends StatelessWidget {
           Text(
             punyaLunas
                 ? 'Nilai lelang ${formatRupiah(baris.nilaiLelang)}, retribusi nelayan ${formatRupiah(baris.retribusiNelayan)}.'
-                : 'Belum ada lot Lunas pada periode ini.',
+                : 'Nilai lelang dan retribusi nelayan muncul setelah pembayaran lunas tercatat.',
             style: const TextStyle(
               fontSize: AppFontSizes.keterangan,
               fontWeight: FontWeight.w400,
